@@ -105,6 +105,149 @@ function WalletPage() {
     }
   }
 
+  async function deepScan() {
+    setDeepScanning(true);
+    setRows([]);
+    setDeepProgress("Opening Ledger…");
+    const GAP_LIMIT = 20;
+    const MAX_ACCOUNTS = 5; // account indices 0..4
+    const types: LtcAccountType[] = ["bech32", "p2sh", "legacy"];
+    const found: Row[] = [];
+    try {
+      toast.info("Deep scan — open the Litecoin app on your device");
+      // Build discovery plan: for each type × accountIndex × chain, walk
+      // indices until GAP_LIMIT consecutive unused addresses are seen.
+      // We can't precompute all jobs (each depends on previous results),
+      // so we drive the derive callback with runtime bookkeeping.
+      type Bucket = { type: LtcAccountType; account: number; chain: 0 | 1; lastUsed: number; nextIndex: number; done: boolean };
+      const buckets: Bucket[] = [];
+      for (const t of types) {
+        for (let a = 0; a < MAX_ACCOUNTS; a++) {
+          buckets.push({ type: t, account: a, chain: 0, lastUsed: -1, nextIndex: 0, done: false });
+          buckets.push({ type: t, account: a, chain: 1, lastUsed: -1, nextIndex: 0, done: false });
+        }
+      }
+      // Also short-circuit an account if its receive chain (chain 0, index 0)
+      // has never been used — skip remaining higher account indices for that type.
+      const accountUsed: Record<string, boolean> = {};
+
+      const nextJob = () => {
+        for (const b of buckets) {
+          if (b.done) continue;
+          // Skip untouched higher accounts (BIP44: don't scan account n+1 if n unused)
+          if (b.account > 0) {
+            const prev = accountUsed[`${b.type}:${b.account - 1}`];
+            if (prev === false) { b.done = true; continue; }
+            if (prev === undefined) continue; // wait for previous account result
+          }
+          return b;
+        }
+        return null;
+      };
+
+      // We need to run derivations sequentially since Ledger transport is
+      // single-threaded, but keep transport open across all of them.
+      const pending: Array<{ b: Bucket; addr: LtcAddress }> = [];
+      // Collect the next batch of jobs the plan currently allows.
+      const buildBatch = (): Array<{ accountType: LtcAccountType; accountIndex: number; chain: 0 | 1; index: number }> => {
+        const out: typeof pending = [];
+        const jobs: Array<{ accountType: LtcAccountType; accountIndex: number; chain: 0 | 1; index: number }> = [];
+        for (const b of buckets) {
+          if (b.done) continue;
+          if (b.account > 0) {
+            const prev = accountUsed[`${b.type}:${b.account - 1}`];
+            if (prev === false) { b.done = true; continue; }
+            if (prev === undefined) continue;
+          }
+          jobs.push({ accountType: b.type, accountIndex: b.account, chain: b.chain, index: b.nextIndex });
+        }
+        void out;
+        return jobs;
+      };
+
+      // Iterative rounds — each round derives one address per active bucket,
+      // then updates bucket state from explorer stats and rebuilds the next round.
+      // eslint-disable-next-line no-constant-condition
+      while (true) {
+        const jobs = buildBatch();
+        if (jobs.length === 0) {
+          // Are any buckets waiting on unknown accountUsed? If all done or waiting
+          // without progress, we're finished.
+          const stillWorking = buckets.some((b) => !b.done && (b.account === 0 || accountUsed[`${b.type}:${b.account - 1}`] !== false));
+          if (!stillWorking) break;
+          // Nothing to do this round — should not happen; guard against infinite loop.
+          break;
+        }
+        setDeepProgress(`Deriving ${jobs.length} address${jobs.length === 1 ? "" : "es"}…`);
+        const roundResults: Array<{ job: typeof jobs[number]; addr: LtcAddress }> = [];
+        await deriveLtcAddresses(jobs, (job, addr) => {
+          roundResults.push({ job, addr });
+        });
+
+        // Look up stats for this round in parallel.
+        setDeepProgress(`Checking balances for ${roundResults.length} address${roundResults.length === 1 ? "" : "es"}…`);
+        await Promise.all(
+          roundResults.map(async ({ job, addr }) => {
+            const bucket = buckets.find(
+              (b) => b.type === job.accountType && b.account === job.accountIndex && b.chain === job.chain,
+            )!;
+            try {
+              const stats = await getAddressStats(addr.address);
+              const used = stats.txCount > 0 || stats.confirmed > 0 || stats.unconfirmed > 0;
+              if (used) {
+                bucket.lastUsed = job.index;
+                found.push({ ...addr, stats });
+                setRows((prev) => {
+                  const next = [...prev, { ...addr, stats } as Row];
+                  // sort by path for stable display
+                  next.sort((a, b) => a.path.localeCompare(b.path));
+                  return next;
+                });
+              }
+              bucket.nextIndex = job.index + 1;
+              if (job.index - bucket.lastUsed >= GAP_LIMIT) {
+                bucket.done = true;
+              }
+              // Track whether the account has any activity (from chain 0 index 0
+              // being used, or from any address so far).
+              if (used) accountUsed[`${bucket.type}:${bucket.account}`] = true;
+              // If both chains of this account have finished with no usage,
+              // mark the account itself unused so higher indices get skipped.
+              if (bucket.done) {
+                const sibling = buckets.find(
+                  (b) => b.type === bucket.type && b.account === bucket.account && b.chain !== bucket.chain,
+                );
+                if (sibling?.done) {
+                  const key = `${bucket.type}:${bucket.account}`;
+                  if (accountUsed[key] === undefined) accountUsed[key] = false;
+                }
+              }
+            } catch (e) {
+              // On explorer error, retry next round by not advancing.
+              // But avoid tight loops — mark it done to prevent lockup.
+              bucket.done = true;
+              // eslint-disable-next-line no-console
+              console.warn("[deep-scan]", addr.address, e);
+            }
+          }),
+        );
+      }
+
+      setDeepProgress("");
+      toast.success(`Deep scan complete · ${found.length} used address${found.length === 1 ? "" : "es"}`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error(`Deep scan failed: ${msg}`);
+      // eslint-disable-next-line no-console
+      console.error("[ltc-ledger] deep scan", e);
+    } finally {
+      setDeepScanning(false);
+      setDeepProgress("");
+    }
+  }
+
+
+
   async function verify(row: Row, index: number) {
     setVerifying(row.address);
     try {
