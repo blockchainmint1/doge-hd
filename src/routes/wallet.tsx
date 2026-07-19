@@ -147,14 +147,8 @@ function WalletPage() {
       // eslint-disable-next-line no-constant-condition
       while (true) {
         const jobs = buildBatch();
-        if (jobs.length === 0) {
-          // Are any buckets waiting on unknown accountUsed? If all done or waiting
-          // without progress, we're finished.
-          const stillWorking = buckets.some((b) => !b.done && (b.account === 0 || accountUsed[`${b.type}:${b.account - 1}`] !== false));
-          if (!stillWorking) break;
-          // Nothing to do this round — should not happen; guard against infinite loop.
-          break;
-        }
+        if (jobs.length === 0) break;
+
         setDeepProgress(`Deriving ${jobs.length} address${jobs.length === 1 ? "" : "es"}…`);
         const roundResults: Array<{ job: typeof jobs[number]; addr: LtcAddress }> = [];
         await deriveLtcAddresses(jobs, (job, addr) => {
