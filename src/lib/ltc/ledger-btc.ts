@@ -38,9 +38,24 @@ async function connect() {
     cachedTransport = null;
   }
 
+  // Belt-and-suspenders: WebHID can retain an opened HIDDevice reference
+  // even after our transport says it closed (e.g. a prior page-level abort,
+  // hot-reload, or an exception before finally ran). Force-close any device
+  // the browser still lists as opened before we ask the transport for one.
+  try {
+    const hid = (navigator as unknown as { hid: { getDevices: () => Promise<Array<{ opened: boolean; close: () => Promise<void> }>> } }).hid;
+    const devices = await hid.getDevices();
+    for (const d of devices) {
+      if (d.opened) {
+        try { await d.close(); } catch { /* noop */ }
+      }
+    }
+  } catch { /* noop */ }
+
   const { default: TransportWebHID } = await import("@ledgerhq/hw-transport-webhid");
   const transport = await TransportWebHID.create();
   cachedTransport = transport as unknown as { close: () => Promise<void> };
+
   const AppBtcMod = await import("@ledgerhq/hw-app-btc");
   const AppBtc = (AppBtcMod.default ?? (AppBtcMod as unknown as { AppBtc: unknown }).AppBtc) as new (opts: {
     transport: unknown;
