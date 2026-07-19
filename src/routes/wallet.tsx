@@ -179,20 +179,9 @@ function WalletPage() {
               if (job.index - bucket.lastUsed >= GAP_LIMIT) {
                 bucket.done = true;
               }
-              // Track whether the account has any activity (from chain 0 index 0
-              // being used, or from any address so far).
-              if (used) accountUsed[`${bucket.type}:${bucket.account}`] = true;
-              // If both chains of this account have finished with no usage,
-              // mark the account itself unused so higher indices get skipped.
-              if (bucket.done) {
-                const sibling = buckets.find(
-                  (b) => b.type === bucket.type && b.account === bucket.account && b.chain !== bucket.chain,
-                );
-                if (sibling?.done) {
-                  const key = `${bucket.type}:${bucket.account}`;
-                  if (accountUsed[key] === undefined) accountUsed[key] = false;
-                }
-              }
+              // Track whether the account has any activity (any address used).
+              // (No longer used to skip accounts, kept for potential future use.)
+
             } catch (e) {
               // On explorer error, retry next round by not advancing.
               // But avoid tight loops — mark it done to prevent lockup.
