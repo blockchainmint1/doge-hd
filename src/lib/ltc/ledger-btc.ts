@@ -20,6 +20,8 @@ const FORMAT: Record<LtcAccountType, "bech32" | "p2sh" | "legacy"> = {
   legacy: "legacy",
 };
 
+let cachedTransport: { close: () => Promise<void> } | null = null;
+
 async function connect() {
   await installLedgerBufferPolyfill();
 
@@ -29,8 +31,16 @@ async function connect() {
     );
   }
 
+  // Close any prior transport before opening a new one — WebHID throws
+  // "The device is already open" if we try to open a device we still hold.
+  if (cachedTransport) {
+    try { await cachedTransport.close(); } catch { /* noop */ }
+    cachedTransport = null;
+  }
+
   const { default: TransportWebHID } = await import("@ledgerhq/hw-transport-webhid");
   const transport = await TransportWebHID.create();
+  cachedTransport = transport as unknown as { close: () => Promise<void> };
   const AppBtcMod = await import("@ledgerhq/hw-app-btc");
   const AppBtc = (AppBtcMod.default ?? (AppBtcMod as unknown as { AppBtc: unknown }).AppBtc) as new (opts: {
     transport: unknown;
