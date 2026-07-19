@@ -93,6 +93,56 @@ export async function getLtcAddresses(
   }
 }
 
+/**
+ * Open one transport and derive many addresses. The callback is invoked as
+ * each address is derived so callers can drive gap-limit discovery without
+ * opening/closing the device per address.
+ */
+export async function deriveLtcAddresses(
+  jobs: Array<{ accountType: LtcAccountType; accountIndex: number; chain: 0 | 1; index: number }>,
+  onDerived: (job: { accountType: LtcAccountType; accountIndex: number; chain: 0 | 1; index: number }, addr: LtcAddress) => Promise<boolean | void> | boolean | void,
+): Promise<void> {
+  const { transport, btc } = await connect();
+  try {
+    for (const j of jobs) {
+      const purpose = PURPOSE[j.accountType];
+      const format = FORMAT[j.accountType];
+      const path = `${purpose}'/2'/${j.accountIndex}'/${j.chain}/${j.index}`;
+      const r = await btc.getWalletPublicKey(path, { verify: false, format });
+      const addr: LtcAddress = {
+        path: `m/${path}`,
+        address: r.bitcoinAddress,
+        publicKey: r.publicKey,
+      };
+      const cont = await onDerived(j, addr);
+      if (cont === false) break;
+    }
+  } finally {
+    try { await (transport as { close: () => Promise<void> }).close(); } catch { /* noop */ }
+    cachedTransport = null;
+  }
+}
+
+export async function verifyLtcAddress(
+  accountType: LtcAccountType,
+  index: number,
+  accountIndex = 0,
+  chain: 0 | 1 = 0,
+): Promise<string> {
+  const purpose = PURPOSE[accountType];
+  const format = FORMAT[accountType];
+  const path = `${purpose}'/2'/${accountIndex}'/${chain}/${index}`;
+  const { transport, btc } = await connect();
+  try {
+    const r = await btc.getWalletPublicKey(path, { verify: true, format });
+    return r.bitcoinAddress;
+  } finally {
+    try { await (transport as { close: () => Promise<void> }).close(); } catch { /* noop */ }
+    cachedTransport = null;
+  }
+}
+
+
 export async function verifyLtcAddress(
   accountType: LtcAccountType,
   index: number,
