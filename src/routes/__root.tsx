@@ -82,6 +82,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "twitter:title", content: "DOGE Ledger Reader — Read your Dogecoin from a Ledger" },
       { name: "twitter:description", content: "Read-only Dogecoin wallet. Plug in a Ledger, open the Dogecoin app, and see your DOGE balances across every account." },
       { name: "google-site-verification", content: "pFhdpWiEXX18KJ4dzCnKh-Voe4lDc2sxRXEXz88JjYE" },
+      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/d28ba177-905c-4be5-9f5e-6f549b218433/id-preview-b5e5a241--ec490c69-8baf-49b0-9364-7f88cbe623b2.lovable.app-1784490806376.png" },
+      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/d28ba177-905c-4be5-9f5e-6f549b218433/id-preview-b5e5a241--ec490c69-8baf-49b0-9364-7f88cbe623b2.lovable.app-1784490806376.png" },
     ],
     links: [
       {
