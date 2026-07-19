@@ -93,5 +93,6 @@ export async function verifyLtcAddress(
     return r.bitcoinAddress;
   } finally {
     try { await (transport as { close: () => Promise<void> }).close(); } catch { /* noop */ }
+    cachedTransport = null;
   }
 }
