@@ -10,14 +10,22 @@ type ChangelogEntry = {
 
 const ENTRIES: ChangelogEntry[] = [
   {
+    version: "v2.1.0",
+    date: "2026-07-19",
+    changes: [
+      "Pivoted the app from Litecoin to Dogecoin — now a read-only DOGE Ledger reader",
+      "Ledger over WebHID with the Dogecoin app: legacy P2PKH addresses (BIP44, coin type 3)",
+      "Live balances and tx counts via the public Trezor blockbook (doge1.trezor.io)",
+      "Verify any derived address on-device before sharing",
+      "Deep Scan walks accounts 0–4, both receive and change chains, with gap limit 20",
+    ],
+  },
+  {
     version: "v2.0.0",
     date: "2026-07-19",
     changes: [
-      "Rewired the app as a read-only Litecoin wallet backed by a Ledger device",
+      "Prior release: read-only Litecoin wallet backed by a Ledger device",
       "Removed all EVM features (multi-chain send, multi-send, swap, scan & sweep, seed vault)",
-      "Ledger over WebHID with the Litecoin app: native SegWit (BIP84), wrapped SegWit (BIP49), and legacy (BIP44) accounts",
-      "Live balances and tx counts via the public litecoinspace.org API",
-      "Verify any derived address on-device before sharing",
     ],
   },
   {
@@ -39,9 +47,9 @@ const ENTRIES: ChangelogEntry[] = [
 export const Route = createFileRoute("/change-log")({
   head: () => ({
     meta: [
-      { title: "Changelog — LTC Ledger Reader" },
+      { title: "Changelog — DOGE Ledger Reader" },
       { name: "description", content: "Version history and updates." },
-      { property: "og:title", content: "Changelog — LTC Ledger Reader" },
+      { property: "og:title", content: "Changelog — DOGE Ledger Reader" },
       { property: "og:description", content: "Version history and updates." },
     ],
   }),
