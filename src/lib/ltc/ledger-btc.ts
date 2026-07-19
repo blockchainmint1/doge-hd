@@ -1,0 +1,86 @@
+import { installLedgerBufferPolyfill } from "@/lib/wallet/buffer-polyfill";
+
+export type LtcAccountType = "bech32" | "p2sh" | "legacy";
+
+export type LtcAddress = {
+  path: string;
+  address: string;
+  publicKey: string;
+};
+
+const PURPOSE: Record<LtcAccountType, number> = {
+  bech32: 84, // m/84'/2'/0' — native SegWit (ltc1...)
+  p2sh: 49,   // m/49'/2'/0' — SegWit wrapped (M...)
+  legacy: 44, // m/44'/2'/0' — legacy P2PKH (L...)
+};
+
+const FORMAT: Record<LtcAccountType, "bech32" | "p2sh" | "legacy"> = {
+  bech32: "bech32",
+  p2sh: "p2sh",
+  legacy: "legacy",
+};
+
+async function connect() {
+  await installLedgerBufferPolyfill();
+
+  if (typeof navigator === "undefined" || !("hid" in navigator)) {
+    throw new Error(
+      "WebHID is not available in this browser. Use desktop Chrome, Edge, Brave, or Opera over HTTPS.",
+    );
+  }
+
+  const { default: TransportWebHID } = await import("@ledgerhq/hw-transport-webhid");
+  const transport = await TransportWebHID.create();
+  const AppBtcMod = await import("@ledgerhq/hw-app-btc");
+  const AppBtc = (AppBtcMod.default ?? (AppBtcMod as unknown as { AppBtc: unknown }).AppBtc) as new (opts: {
+    transport: unknown;
+    currency: string;
+  }) => {
+    getWalletPublicKey: (
+      path: string,
+      opts: { verify?: boolean; format?: "legacy" | "p2sh" | "bech32" },
+    ) => Promise<{ publicKey: string; bitcoinAddress: string; chainCode: string }>;
+  };
+  const btc = new AppBtc({ transport, currency: "litecoin" });
+  return { transport, btc };
+}
+
+export async function getLtcAddresses(
+  accountType: LtcAccountType,
+  count: number,
+  accountIndex = 0,
+  chain: 0 | 1 = 0,
+): Promise<LtcAddress[]> {
+  const purpose = PURPOSE[accountType];
+  const format = FORMAT[accountType];
+  const { transport, btc } = await connect();
+  try {
+    const out: LtcAddress[] = [];
+    for (let i = 0; i < count; i++) {
+      const path = `${purpose}'/2'/${accountIndex}'/${chain}/${i}`;
+      const r = await btc.getWalletPublicKey(path, { verify: false, format });
+      out.push({ path: `m/${path}`, address: r.bitcoinAddress, publicKey: r.publicKey });
+    }
+    return out;
+  } finally {
+    try { await (transport as { close: () => Promise<void> }).close(); } catch { /* noop */ }
+  }
+}
+
+export async function verifyLtcAddress(
+  accountType: LtcAccountType,
+  index: number,
+  accountIndex = 0,
+  chain: 0 | 1 = 0,
+): Promise<string> {
+  const purpose = PURPOSE[accountType];
+  const format = FORMAT[accountType];
+  const path = `${purpose}'/2'/${accountIndex}'/${chain}/${index}`;
+  const { transport, btc } = await connect();
+  try {
+    const r = await btc.getWalletPublicKey(path, { verify: true, format });
+    return r.bitcoinAddress;
+  } finally {
+    try { await (transport as { close: () => Promise<void> }).close(); } catch { /* noop */ }
+  }
+}

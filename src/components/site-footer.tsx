@@ -27,8 +27,6 @@ export function SiteFooter() {
           <span aria-hidden>·</span>
           <Link to="/api" className="hover:text-foreground">API</Link>
           <span aria-hidden>·</span>
-          <Link to="/balances" className="hover:text-foreground">Balances</Link>
-          <span aria-hidden>·</span>
           <a
             href="https://texitcoin.org/build"
             target="_blank"

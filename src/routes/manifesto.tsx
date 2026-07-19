@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/manifesto")({
   head: () => ({
     meta: [
-      { title: "Manifesto — EVM Wallet" },
+      { title: "Manifesto — LTC Ledger Reader" },
       {
         name: "description",
         content:

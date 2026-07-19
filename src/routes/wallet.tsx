@@ -1,1732 +1,287 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
-import QRCode from "qrcode";
-import { Wallet as EthWallet } from "ethers";
+import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { QrCode, Check, ExternalLink } from "lucide-react";
-
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
+import { ExternalLink, ShieldCheck, Loader2 } from "lucide-react";
 
-import { CHAIN_LIST, CHAINS, type ChainId, type TokenInfo } from "@/lib/wallet/chains";
-import { deriveAddresses, derivePrivateKey, xpubFromMnemonic } from "@/lib/wallet/hd";
 import {
-  connectLedger,
-  deriveAddressesFromXpub,
-  ledgerSendNative,
-  ledgerSendRaw,
-  ledgerSendToken,
-} from "@/lib/wallet/ledger";
-import {
-  estimateNativeSweep,
-  fetchTokenMeta,
-  formatUnits,
-  getNativeBalance,
-  getNativeSweepCost,
-  getTokenBalance,
-  sendNative,
-  sendToken,
-} from "@/lib/wallet/rpc";
-import {
-  approveDisperseWithKey,
-  disperseEtherWithKey,
-  disperseTokenWithKey,
-  encodeApprove,
-  encodeDisperseEther,
-  encodeDisperseToken,
-  ethToWei,
-  getAllowance,
-  getDisperseAddress,
-  UINT256_MAX,
-} from "@/lib/wallet/disperse";
-import { formatEther, isAddress, parseUnits } from "ethers";
-
-
-import { useWalletStore, type Secret } from "@/lib/wallet/store";
-import { QrScanButton } from "@/components/qr-scan-button";
-import { SwapPanel } from "@/components/wallet/swap-panel";
+  getLtcAddresses,
+  verifyLtcAddress,
+  type LtcAccountType,
+  type LtcAddress,
+} from "@/lib/ltc/ledger-btc";
+import { getAddressStats, formatLtc, explorerUrl, type AddrStats } from "@/lib/ltc/explorer";
 
 export const Route = createFileRoute("/wallet")({
-  head: () => ({ meta: [{ title: "Wallet — EVM Wallet" }] }),
+  head: () => ({
+    meta: [
+      { title: "Wallet — LTC Ledger Reader" },
+      {
+        name: "description",
+        content:
+          "Connect a Ledger with the Litecoin app open. Derive receive addresses across native SegWit, wrapped SegWit, and legacy accounts, and see live balances.",
+      },
+      { property: "og:title", content: "Wallet — LTC Ledger Reader" },
+      { property: "og:description", content: "Read Litecoin balances from a Ledger device." },
+    ],
+  }),
   component: WalletPage,
 });
 
-function shorten(addr: string) {
-  return addr.slice(0, 6) + "…" + addr.slice(-4);
-}
+type Row = LtcAddress & { stats?: AddrStats; loading?: boolean; error?: string };
 
-function copy(text: string, label = "Copied") {
-  navigator.clipboard.writeText(text);
-  toast.success(label);
-}
+const ACCOUNT_LABELS: Record<LtcAccountType, string> = {
+  bech32: "Native SegWit (BIP84 · ltc1…)",
+  p2sh: "Wrapped SegWit (BIP49 · M…)",
+  legacy: "Legacy (BIP44 · L…)",
+};
 
 function WalletPage() {
-  const navigate = useNavigate();
-  const { secret, selectedChain, selectedIndex, setChain, setIndex, lock } = useWalletStore();
-  const [addressCount, setAddressCount] = useState(5);
+  const [accountType, setAccountType] = useState<LtcAccountType>("bech32");
+  const [count, setCount] = useState(5);
+  const [accountIndex, setAccountIndex] = useState(0);
+  const [connecting, setConnecting] = useState(false);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [verifying, setVerifying] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!secret) navigate({ to: "/" });
-  }, [secret, navigate]);
+  const totalConfirmed = useMemo(
+    () => rows.reduce((s, r) => s + (r.stats?.confirmed ?? 0), 0),
+    [rows],
+  );
+  const totalUnconfirmed = useMemo(
+    () => rows.reduce((s, r) => s + (r.stats?.unconfirmed ?? 0), 0),
+    [rows],
+  );
 
-  if (!secret) return null;
-
-  const isHd = secret.kind === "mnemonic" || secret.kind === "ledger";
-  const isLedger = secret.kind === "ledger";
-  const chain = CHAINS[selectedChain];
-
-  const addresses = useMemo(() => {
-    if (secret.kind === "mnemonic") {
-      return deriveAddresses(secret.value, addressCount, 0);
+  async function connect() {
+    setConnecting(true);
+    setRows([]);
+    try {
+      toast.info("Requesting Ledger — open the Litecoin app on your device");
+      const addrs = await getLtcAddresses(accountType, count, accountIndex, 0);
+      const initial: Row[] = addrs.map((a) => ({ ...a, loading: true }));
+      setRows(initial);
+      // fetch balances in parallel
+      await Promise.all(
+        addrs.map(async (a, i) => {
+          try {
+            const stats = await getAddressStats(a.address);
+            setRows((prev) => {
+              const next = [...prev];
+              next[i] = { ...next[i], stats, loading: false };
+              return next;
+            });
+          } catch (e) {
+            setRows((prev) => {
+              const next = [...prev];
+              next[i] = {
+                ...next[i],
+                loading: false,
+                error: e instanceof Error ? e.message : "explorer error",
+              };
+              return next;
+            });
+          }
+        }),
+      );
+      toast.success(`Loaded ${addrs.length} address${addrs.length === 1 ? "" : "es"}`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error(`Ledger read failed: ${msg}`);
+      // eslint-disable-next-line no-console
+      console.error("[ltc-ledger]", e);
+    } finally {
+      setConnecting(false);
     }
-    if (secret.kind === "ledger") {
-      return deriveAddressesFromXpub(secret.value, addressCount, 0);
+  }
+
+  async function verify(row: Row, index: number) {
+    setVerifying(row.address);
+    try {
+      toast.info("Confirm the address on your Ledger…");
+      const shown = await verifyLtcAddress(accountType, index, accountIndex, 0);
+      if (shown === row.address) {
+        toast.success("Address matches");
+      } else {
+        toast.error("Address mismatch — do not use this address");
+      }
+    } catch (e) {
+      toast.error(`Verify failed: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setVerifying(null);
     }
-    const addr = new EthWallet(secret.value).address;
-    return [{ index: 0, address: addr, path: "imported" }];
-  }, [secret, addressCount]);
-
-  const effectiveIndex = isHd ? selectedIndex : 0;
-  const currentAddress = addresses[effectiveIndex]?.address ?? addresses[0].address;
-
-  const privateKey = useMemo(() => {
-    if (secret.kind === "mnemonic") return derivePrivateKey(secret.value, effectiveIndex);
-    if (secret.kind === "privkey") return secret.value;
-    return null; // ledger: no private key available
-  }, [secret, effectiveIndex]);
-
-  const xpub = useMemo(() => {
-    if (secret.kind === "mnemonic") return xpubFromMnemonic(secret.value);
-    if (secret.kind === "ledger") return secret.value;
-    return null;
-  }, [secret]);
-
-  function doLock() {
-    lock();
-    navigate({ to: "/" });
   }
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <Toaster />
-      <div className="border-b border-border">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="flex min-w-0 flex-wrap items-center gap-2 font-mono text-xs uppercase tracking-widest text-muted-foreground">
-            <span>Wallet</span>
-            {isLedger && <span className="rounded border border-primary px-2 py-0.5 text-[10px] uppercase tracking-widest text-primary">Ledger</span>}
-            {secret.kind === "privkey" && <span className="rounded border border-border px-2 py-0.5 text-[10px] uppercase tracking-widest text-muted-foreground">Imported key</span>}
-          </div>
-          <div className="flex items-center gap-2">
-            <Select value={selectedChain} onValueChange={(v) => setChain(v as ChainId)}>
-              <SelectTrigger className="w-full font-mono sm:w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {CHAIN_LIST.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button variant="outline" onClick={doLock} className="font-mono">Lock</Button>
-          </div>
-        </div>
-      </div>
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
+        <h1 className="font-mono text-2xl font-bold tracking-tight sm:text-4xl">
+          Ledger · Litecoin
+        </h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Open the Litecoin app on your device, then click Connect.
+        </p>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
-        <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
-          {/* Address list sidebar */}
-          <Card className="h-fit p-4">
-            <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
-              {isHd ? "Addresses" : "Address"}
+        <Card className="mt-8 p-4 sm:p-6">
+          <Tabs
+            value={accountType}
+            onValueChange={(v) => setAccountType(v as LtcAccountType)}
+          >
+            <TabsList className="grid w-full grid-cols-3">
+              <TabsTrigger value="bech32">Native SegWit</TabsTrigger>
+              <TabsTrigger value="p2sh">Wrapped SegWit</TabsTrigger>
+              <TabsTrigger value="legacy">Legacy</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <p className="mt-3 font-mono text-xs uppercase tracking-widest text-muted-foreground">
+            {ACCOUNT_LABELS[accountType]}
+          </p>
+
+          <div className="mt-6 grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+            <div>
+              <Label htmlFor="acct" className="font-mono text-xs uppercase tracking-widest">
+                Account index
+              </Label>
+              <Input
+                id="acct"
+                type="number"
+                min={0}
+                value={accountIndex}
+                onChange={(e) => setAccountIndex(Math.max(0, Number(e.target.value) || 0))}
+                className="mt-2 font-mono"
+              />
             </div>
-            <div className="mt-3 space-y-1">
-              {addresses.map((a) => (
-                <button
-                  key={a.index}
-                  onClick={() => isHd && setIndex(a.index)}
-                  className={`w-full rounded px-3 py-2 text-left font-mono text-xs transition-colors ${
-                    a.index === effectiveIndex ? "bg-primary text-primary-foreground" : "hover:bg-muted"
-                  }`}
+            <div>
+              <Label htmlFor="cnt" className="font-mono text-xs uppercase tracking-widest">
+                Addresses to read
+              </Label>
+              <Input
+                id="cnt"
+                type="number"
+                min={1}
+                max={50}
+                value={count}
+                onChange={(e) =>
+                  setCount(Math.min(50, Math.max(1, Number(e.target.value) || 1)))
+                }
+                className="mt-2 font-mono"
+              />
+            </div>
+            <Button
+              onClick={connect}
+              disabled={connecting}
+              className="font-mono"
+            >
+              {connecting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Reading…
+                </>
+              ) : (
+                <>Connect Ledger →</>
+              )}
+            </Button>
+          </div>
+        </Card>
+
+        {rows.length > 0 && (
+          <Card className="mt-6 p-4 sm:p-6">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
+                Balances
+              </div>
+              <div className="font-mono text-sm">
+                <span className="text-foreground">{formatLtc(totalConfirmed)}</span>
+                <span className="text-muted-foreground"> LTC</span>
+                {totalUnconfirmed !== 0 && (
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    ({formatLtc(totalUnconfirmed)} pending)
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              {rows.map((r, i) => (
+                <div
+                  key={r.path}
+                  className="rounded border border-border p-3 sm:p-4"
                 >
-                  <div>{isHd ? `#${a.index} · ` : ""}{shorten(a.address)}</div>
-                </button>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div className="font-mono text-xs text-muted-foreground">{r.path}</div>
+                    <div className="font-mono text-sm">
+                      {r.loading ? (
+                        <span className="text-muted-foreground">loading…</span>
+                      ) : r.error ? (
+                        <span className="text-destructive">{r.error}</span>
+                      ) : r.stats ? (
+                        <>
+                          <span className="text-foreground">
+                            {formatLtc(r.stats.confirmed)}
+                          </span>
+                          <span className="text-muted-foreground"> LTC</span>
+                          {r.stats.unconfirmed !== 0 && (
+                            <span className="ml-2 text-xs text-muted-foreground">
+                              ({formatLtc(r.stats.unconfirmed)} pending)
+                            </span>
+                          )}
+                          <span className="ml-2 text-xs text-muted-foreground">
+                            · {r.stats.txCount} tx
+                          </span>
+                        </>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="mt-2 break-all font-mono text-sm text-foreground">
+                    {r.address}
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => verify(r, i)}
+                      disabled={verifying !== null}
+                      className="font-mono text-xs"
+                    >
+                      {verifying === r.address ? (
+                        <>
+                          <Loader2 className="mr-1 h-3 w-3 animate-spin" /> Verifying…
+                        </>
+                      ) : (
+                        <>
+                          <ShieldCheck className="mr-1 h-3 w-3" /> Verify on device
+                        </>
+                      )}
+                    </Button>
+                    <a
+                      href={explorerUrl(r.address)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center rounded-md border border-input bg-background px-2.5 py-1 font-mono text-xs text-foreground transition-colors hover:bg-accent"
+                    >
+                      <ExternalLink className="mr-1 h-3 w-3" /> Explorer
+                    </a>
+                  </div>
+                </div>
               ))}
             </div>
-            {isHd && (
-              <Button variant="outline" size="sm" onClick={() => setAddressCount((c) => c + 5)} className="mt-3 w-full font-mono text-xs">
-                Show 5 more
-              </Button>
-            )}
           </Card>
+        )}
 
-          {/* Main panel */}
-          <div className="space-y-6">
-            <Card className="p-6">
-              <div className="flex items-center justify-between">
-                <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
-                  {chain.name}{isHd ? ` · Address #${effectiveIndex}` : " · Imported address"}
-                </div>
-                <span className="font-mono text-xs text-muted-foreground">
-                  {isHd ? `m/44'/60'/0'/0/${effectiveIndex}` : "raw key"}
-                </span>
-              </div>
-              <div className="mt-3 break-all font-mono text-lg">{currentAddress}</div>
-              <div className="mt-3 flex gap-2">
-                <Button size="sm" variant="outline" onClick={() => copy(currentAddress, "Address copied")} className="font-mono">Copy</Button>
-                <a
-                  href={`${chain.explorer}/address/${currentAddress}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center rounded-md border border-input bg-background px-3 text-xs font-medium hover:bg-accent"
-                >
-                  View on explorer ↗
-                </a>
-              </div>
-            </Card>
-
-            <Tabs defaultValue="balances">
-              <TabsList className="grid h-auto w-full grid-cols-3 gap-1 font-mono sm:inline-flex sm:h-9 sm:w-auto sm:grid-cols-none">
-                <TabsTrigger value="balances">Balances</TabsTrigger>
-                <TabsTrigger value="receive">Receive</TabsTrigger>
-                <TabsTrigger value="send">Send</TabsTrigger>
-                <TabsTrigger value="swap">Swap</TabsTrigger>
-                <TabsTrigger value="multisend">Multi-Send</TabsTrigger>
-                {isHd && <TabsTrigger value="scan">Scan & Sweep</TabsTrigger>}
-                <TabsTrigger value="xpub">xpub</TabsTrigger>
-              </TabsList>
-
-
-              <TabsContent value="balances">
-                <BalancesPanel chainId={selectedChain} address={currentAddress} />
-              </TabsContent>
-              <TabsContent value="receive">
-                <ReceivePanel address={currentAddress} chainName={chain.name} />
-              </TabsContent>
-              <TabsContent value="send">
-                <SendPanel
-                  chainId={selectedChain}
-                  privateKey={privateKey}
-                  from={currentAddress}
-                  ledgerIndex={isLedger ? effectiveIndex : null}
-                />
-              </TabsContent>
-              <TabsContent value="swap">
-                <SwapPanel
-                  chainId={selectedChain}
-                  privateKey={privateKey}
-                  from={currentAddress}
-                  ledgerIndex={isLedger ? effectiveIndex : null}
-                />
-              </TabsContent>
-              <TabsContent value="multisend">
-                <MultiSendPanel
-                  chainId={selectedChain}
-                  privateKey={privateKey}
-                  from={currentAddress}
-                  ledgerIndex={isLedger ? effectiveIndex : null}
-                />
-              </TabsContent>
-              {isHd && (
-                <TabsContent value="scan">
-                  <ScanPanel
-                    chainId={selectedChain}
-                    secret={secret}
-                    defaultDestination={addresses[0].address}
-                  />
-                </TabsContent>
-              )}
-              <TabsContent value="xpub">
-                {xpub ? (
-                  <XpubPanel xpub={xpub} />
-                ) : (
-                  <Card className="mt-4 p-6">
-                    <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">xpub unavailable</div>
-                    <p className="mt-3 text-sm text-muted-foreground">
-                      A BIP32 extended public key only exists for HD wallets (mnemonic or hardware). This wallet was imported from a single private key, so there's no parent chain code to extend.
-                    </p>
-                  </Card>
-                )}
-              </TabsContent>
-            </Tabs>
-          </div>
+        <div className="mt-8 rounded border border-border/70 bg-muted/20 p-4 text-xs text-muted-foreground">
+          <p>
+            Requires desktop Chrome, Edge, Brave, or Opera over HTTPS. Install
+            the Litecoin app on your Ledger via Ledger Live and open it before
+            clicking Connect. Balances come from the public litecoinspace.org
+            API.
+          </p>
         </div>
       </main>
-
-
     </div>
   );
 }
-
-function BalancesPanel({ chainId, address }: { chainId: ChainId; address: string }) {
-  const chain = CHAINS[chainId];
-  const [native, setNative] = useState<string>("…");
-  const [tokens, setTokens] = useState<{ token: TokenInfo; balance: string }[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [customAddr, setCustomAddr] = useState("");
-  const [custom, setCustom] = useState<TokenInfo[]>([]);
-
-  async function refresh() {
-    setLoading(true);
-    try {
-      const list = [...chain.tokens, ...custom];
-      const [n, ...bs] = await Promise.all([
-        getNativeBalance(chainId, address),
-        ...list.map((t) => getTokenBalance(chainId, t, address).catch(() => ({ formatted: "—", raw: 0n }))),
-      ]);
-      setNative(n.formatted);
-      setTokens(list.map((t, i) => ({ token: t, balance: bs[i].formatted })));
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chainId, address, custom]);
-
-  async function addCustom() {
-    if (!/^0x[a-fA-F0-9]{40}$/.test(customAddr.trim())) {
-      toast.error("Invalid contract address");
-      return;
-    }
-    try {
-      const meta = await fetchTokenMeta(chainId, customAddr.trim());
-      setCustom((c) => [...c, meta]);
-      setCustomAddr("");
-      toast.success(`Added ${meta.symbol}`);
-    } catch (e) {
-      toast.error("Couldn't read token: " + (e as Error).message);
-    }
-  }
-
-  return (
-    <Card className="mt-4 p-6">
-      <div className="flex items-center justify-between">
-        <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Balances</div>
-        <Button size="sm" variant="outline" onClick={refresh} disabled={loading} className="font-mono">
-          {loading ? "…" : "Refresh"}
-        </Button>
-      </div>
-      <div className="mt-4 space-y-2">
-        <div className="flex items-center justify-between rounded border border-border bg-muted/30 px-4 py-3">
-          <div>
-            <div className="font-mono text-sm">{chain.symbol}</div>
-            <div className="font-mono text-xs text-muted-foreground">Native</div>
-          </div>
-          <div className="font-mono text-lg">{native}</div>
-        </div>
-        {tokens.map(({ token, balance }) => (
-          <div key={token.address} className="flex items-center justify-between rounded border border-border px-4 py-3">
-            <div>
-              <div className="font-mono text-sm">{token.symbol}</div>
-              <div className="font-mono text-xs text-muted-foreground">{token.name}</div>
-            </div>
-            <div className="font-mono text-lg">{balance}</div>
-          </div>
-        ))}
-      </div>
-
-      <div className="mt-6">
-        <Label className="font-mono text-xs uppercase tracking-widest">Add custom token</Label>
-        <div className="mt-2 flex gap-2">
-          <Input className="font-mono" placeholder="0xContractAddress…" value={customAddr} onChange={(e) => setCustomAddr(e.target.value)} />
-          <Button onClick={addCustom} className="font-mono">Add</Button>
-        </div>
-      </div>
-    </Card>
-  );
-}
-
-function ReceivePanel({ address, chainName }: { address: string; chainName: string }) {
-  const [dataUrl, setDataUrl] = useState("");
-  useEffect(() => {
-    QRCode.toDataURL(address, { margin: 1, width: 240 }).then(setDataUrl);
-  }, [address]);
-  return (
-    <Card className="mt-4 p-6">
-      <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Receive on {chainName}</div>
-      <div className="mt-4 flex flex-col items-center gap-4">
-        {dataUrl && <img src={dataUrl} alt="address QR" className="rounded border border-border" />}
-        <div className="break-all text-center font-mono text-sm">{address}</div>
-        <Button onClick={() => copy(address, "Address copied")} className="font-mono">Copy address</Button>
-      </div>
-    </Card>
-  );
-}
-
-function SendPanel({
-  chainId,
-  privateKey,
-  from,
-  ledgerIndex,
-}: {
-  chainId: ChainId;
-  privateKey: string | null;
-  from: string;
-  ledgerIndex: number | null;
-}) {
-  const chain = CHAINS[chainId];
-  const [assetIdx, setAssetIdx] = useState("native");
-  const [to, setTo] = useState("");
-  const [amount, setAmount] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<string>("");
-  const isLedger = ledgerIndex !== null;
-  const [balances, setBalances] = useState<Record<string, string>>({});
-  const [loadingBalances, setLoadingBalances] = useState(false);
-  const [maxBusy, setMaxBusy] = useState(false);
-
-  async function refreshBalances() {
-    setLoadingBalances(true);
-    try {
-      const [n, ...tb] = await Promise.all([
-        getNativeBalance(chainId, from).catch(() => ({ raw: 0n, formatted: "0" })),
-        ...chain.tokens.map((t) =>
-          getTokenBalance(chainId, t, from).catch(() => ({ raw: 0n, formatted: "0" })),
-        ),
-      ]);
-      const next: Record<string, string> = { native: n.formatted };
-      chain.tokens.forEach((t, i) => { next[String(i)] = tb[i].formatted; });
-      setBalances(next);
-    } finally {
-      setLoadingBalances(false);
-    }
-  }
-
-  useEffect(() => {
-    setBalances({});
-    void refreshBalances();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chainId, from]);
-
-  async function setMax() {
-    setMaxBusy(true);
-    try {
-      if (assetIdx === "native") {
-        const est = await estimateNativeSweep(chainId, from);
-        if (est.sendable <= 0n) {
-          toast.error(`Balance too low to cover gas (need ~${est.formattedCost} ${chain.symbol})`);
-          return;
-        }
-        setAmount(est.formattedSendable);
-      } else {
-        const bal = balances[assetIdx];
-        if (!bal || Number(bal) <= 0) {
-          toast.error("No balance");
-          return;
-        }
-        setAmount(bal);
-      }
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setMaxBusy(false);
-    }
-  }
-
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!/^0x[a-fA-F0-9]{40}$/.test(to.trim())) return toast.error("Invalid recipient");
-    if (!amount || Number(amount) <= 0) return toast.error("Enter an amount");
-    if (!confirm(`Send ${amount} ${assetIdx === "native" ? chain.symbol : chain.tokens[Number(assetIdx)].symbol} from ${from} to ${to} on ${chain.name}?`)) return;
-    setBusy(true);
-    setStatus("");
-    try {
-      let tx;
-      if (isLedger) {
-        setStatus("Connecting to Ledger…");
-        const { eth } = await connectLedger();
-        setStatus("Awaiting confirmation on device…");
-        tx = assetIdx === "native"
-          ? await ledgerSendNative({ eth, index: ledgerIndex!, chainId, to: to.trim(), amount })
-          : await ledgerSendToken({ eth, index: ledgerIndex!, chainId, token: chain.tokens[Number(assetIdx)], to: to.trim(), amount });
-      } else {
-        if (!privateKey) throw new Error("No signing key available");
-        tx = assetIdx === "native"
-          ? await sendNative({ chainId, privateKey, to: to.trim(), amount })
-          : await sendToken({ chainId, privateKey, token: chain.tokens[Number(assetIdx)], to: to.trim(), amount });
-      }
-      toast.success("Broadcast: " + tx.hash.slice(0, 12) + "…");
-      window.open(`${chain.explorer}/tx/${tx.hash}`, "_blank");
-      setTo("");
-      setAmount("");
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setBusy(false);
-      setStatus("");
-    }
-  }
-
-  return (
-    <Card className="mt-4 p-6">
-      <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Send on {chain.name}</div>
-      <form onSubmit={submit} className="mt-4 space-y-4">
-        <div>
-          <div className="flex items-center justify-between">
-            <Label className="font-mono text-xs uppercase tracking-widest">Asset</Label>
-            <button
-              type="button"
-              onClick={refreshBalances}
-              disabled={loadingBalances}
-              className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground hover:text-foreground disabled:opacity-50"
-            >
-              {loadingBalances ? "Loading…" : "↻ Refresh"}
-            </button>
-          </div>
-          <Select value={assetIdx} onValueChange={setAssetIdx}>
-            <SelectTrigger className="mt-2 font-mono"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="native">
-                <span className="flex w-full items-center justify-between gap-4">
-                  <span>{chain.symbol} (native)</span>
-                  <span className="font-mono text-xs text-muted-foreground">{balances.native ?? "…"}</span>
-                </span>
-              </SelectItem>
-              {chain.tokens.map((t, i) => (
-                <SelectItem key={t.address} value={String(i)}>
-                  <span className="flex w-full items-center justify-between gap-4">
-                    <span>{t.symbol} — {t.name}</span>
-                    <span className="font-mono text-xs text-muted-foreground">{balances[String(i)] ?? "…"}</span>
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
-          <Label className="font-mono text-xs uppercase tracking-widest">To</Label>
-          <div className="mt-2 flex gap-2">
-            <Input className="font-mono" placeholder="0x…" value={to} onChange={(e) => setTo(e.target.value)} />
-            <QrScanButton
-              onResult={(addr, amt) => {
-                setTo(addr);
-                if (amt && assetIdx === "native") setAmount(amt);
-              }}
-            />
-          </div>
-        </div>
-        <div>
-          <div className="flex items-center justify-between">
-            <Label className="font-mono text-xs uppercase tracking-widest">Amount</Label>
-            <span className="font-mono text-[10px] text-muted-foreground">
-              Balance: {balances[assetIdx] ?? "…"} {assetIdx === "native" ? chain.symbol : chain.tokens[Number(assetIdx)]?.symbol}
-            </span>
-          </div>
-          <div className="mt-2 flex gap-2">
-            <Input className="font-mono" type="text" inputMode="decimal" placeholder="0.0" value={amount} onChange={(e) => setAmount(e.target.value)} />
-            <Button type="button" variant="outline" onClick={setMax} disabled={maxBusy} className="font-mono whitespace-nowrap">
-              {maxBusy ? "…" : "Send All"}
-            </Button>
-          </div>
-          {assetIdx === "native" && (
-            <p className="mt-1 font-mono text-[10px] text-muted-foreground">"Send All" leaves room for gas (~21k × fee).</p>
-          )}
-        </div>
-
-        <Button type="submit" disabled={busy} className="font-mono">
-          {busy ? (isLedger ? "Sign on Ledger…" : "Signing & broadcasting…") : "Review & Send →"}
-        </Button>
-        {busy && status && <p className="font-mono text-xs text-muted-foreground">{status}</p>}
-        {isLedger && !busy && (
-          <p className="font-mono text-xs text-muted-foreground">
-            Will prompt your Ledger to confirm. Enable "Blind signing" in the Ethereum app for tokens / EIP-1559.
-          </p>
-        )}
-      </form>
-    </Card>
-  );
-}
-
-// ---------- Multi-Send (Disperse) ----------
-
-type ParsedRow = { line: number; address?: string; amount?: string; error?: string };
-
-function parseRecipients(text: string, equalAmount: string): {
-  rows: ParsedRow[];
-  valid: { address: string; amount: string }[];
-  errors: number;
-} {
-  const rows: ParsedRow[] = [];
-  const valid: { address: string; amount: string }[] = [];
-  let errors = 0;
-  const lines = text.split(/\r?\n/);
-  lines.forEach((raw, i) => {
-    const line = raw.replace(/#.*$/, "").trim();
-    if (!line) return;
-    const parts = line.split(/[\s,]+/).filter(Boolean);
-    const addr = parts[0];
-    const amt = parts[1] ?? equalAmount.trim();
-    const row: ParsedRow = { line: i + 1, address: addr, amount: amt };
-    if (!isAddress(addr)) {
-      row.error = "Invalid address";
-      errors++;
-    } else if (!amt || !/^\d*\.?\d+$/.test(amt) || Number(amt) <= 0) {
-      row.error = "Invalid amount";
-      errors++;
-    } else {
-      valid.push({ address: addr, amount: amt });
-    }
-    rows.push(row);
-  });
-  return { rows, valid, errors };
-}
-
-function MultiSendPanel({
-  chainId,
-  privateKey,
-  from,
-  ledgerIndex,
-}: {
-  chainId: ChainId;
-  privateKey: string | null;
-  from: string;
-  ledgerIndex: number | null;
-}) {
-  const chain = CHAINS[chainId];
-  const disperseAddr = getDisperseAddress(chainId);
-  const isLedger = ledgerIndex !== null;
-
-  const [assetIdx, setAssetIdx] = useState<string>("native");
-  const [customAddr, setCustomAddr] = useState("");
-  const [customTok, setCustomTok] = useState<TokenInfo | null>(null);
-  const [recipientsText, setRecipientsText] = useState("");
-  const [equalAmount, setEqualAmount] = useState("");
-  const [balances, setBalances] = useState<Record<string, string>>({});
-  const [allowance, setAllowance] = useState<bigint | null>(null);
-  const [allowanceLoading, setAllowanceLoading] = useState(false);
-  const [approveMax, setApproveMax] = useState(false);
-  const [busy, setBusy] = useState<null | "approve" | "send">(null);
-  const [status, setStatus] = useState("");
-  const [lastTx, setLastTx] = useState<{
-    hash: string;
-    recipientCount: number;
-    total: string;
-    symbol: string;
-  } | null>(null);
-
-  const isNative = assetIdx === "native";
-  const selectedToken: TokenInfo | null = useMemo(() => {
-    if (isNative) return null;
-    if (assetIdx === "custom") return customTok;
-    return chain.tokens[Number(assetIdx)] ?? null;
-  }, [assetIdx, customTok, chain.tokens, isNative]);
-
-  const decimals = isNative ? 18 : selectedToken?.decimals ?? 18;
-  const symbol = isNative ? chain.symbol : selectedToken?.symbol ?? "?";
-
-  const parsed = useMemo(
-    () => parseRecipients(recipientsText, equalAmount),
-    [recipientsText, equalAmount],
-  );
-
-  const totalWei: bigint = useMemo(() => {
-    try {
-      return parsed.valid.reduce((a, r) => a + parseUnits(r.amount, decimals), 0n);
-    } catch {
-      return 0n;
-    }
-  }, [parsed.valid, decimals]);
-
-  async function refreshBalances() {
-    try {
-      const [n, ...tb] = await Promise.all([
-        getNativeBalance(chainId, from).catch(() => ({ raw: 0n, formatted: "0" })),
-        ...chain.tokens.map((t) =>
-          getTokenBalance(chainId, t, from).catch(() => ({ raw: 0n, formatted: "0" })),
-        ),
-      ]);
-      const next: Record<string, string> = { native: n.formatted };
-      chain.tokens.forEach((t, i) => { next[String(i)] = tb[i].formatted; });
-      if (customTok) {
-        try {
-          const b = await getTokenBalance(chainId, customTok, from);
-          next.custom = b.formatted;
-        } catch { next.custom = "—"; }
-      }
-      setBalances(next);
-    } catch { /* noop */ }
-  }
-
-  async function refreshAllowance() {
-    if (isNative || !selectedToken || !disperseAddr) { setAllowance(null); return; }
-    setAllowanceLoading(true);
-    try {
-      const a = await getAllowance(chainId, selectedToken.address, from, disperseAddr);
-      setAllowance(a);
-    } catch { setAllowance(null); }
-    finally { setAllowanceLoading(false); }
-  }
-
-  useEffect(() => {
-    setBalances({});
-    setAllowance(null);
-    void refreshBalances();
-    void refreshAllowance();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chainId, from, assetIdx, customTok?.address]);
-
-  async function resolveCustom() {
-    if (!/^0x[a-fA-F0-9]{40}$/.test(customAddr.trim())) {
-      toast.error("Invalid contract address");
-      return;
-    }
-    try {
-      const meta = await fetchTokenMeta(chainId, customAddr.trim());
-      setCustomTok(meta);
-      toast.success(`Loaded ${meta.symbol}`);
-    } catch (e) {
-      toast.error("Couldn't read token: " + (e as Error).message);
-    }
-  }
-
-  const needsApproval =
-    !isNative && allowance !== null && allowance < totalWei && totalWei > 0n;
-
-  async function doApprove() {
-    if (!disperseAddr || !selectedToken) return;
-    const amount = approveMax ? UINT256_MAX : totalWei;
-    if (amount === 0n) { toast.error("Nothing to approve"); return; }
-    if (!confirm(
-      `Approve Disperse to spend ${approveMax ? "unlimited" : `${formatUnits(amount, decimals)} ${symbol}`} on ${chain.name}?`,
-    )) return;
-    setBusy("approve");
-    setStatus("");
-    try {
-      let tx;
-      if (isLedger) {
-        setStatus("Awaiting Ledger approval…");
-        const { eth } = await connectLedger();
-        const { data, value } = encodeApprove(disperseAddr, amount);
-        tx = await ledgerSendRaw({
-          eth, index: ledgerIndex!, chainId,
-          to: selectedToken.address, value, data,
-        });
-      } else {
-        if (!privateKey) throw new Error("No signing key available");
-        setStatus("Signing & broadcasting…");
-        tx = await approveDisperseWithKey({
-          chainId, privateKey,
-          tokenAddress: selectedToken.address, amount,
-        });
-      }
-      toast.success("Approve broadcast: " + tx.hash.slice(0, 12) + "…");
-      window.open(`${chain.explorer}/tx/${tx.hash}`, "_blank");
-      // Poll allowance to flip Send button on.
-      setStatus("Waiting for allowance to update…");
-      for (let i = 0; i < 15; i++) {
-        await new Promise((r) => setTimeout(r, 3000));
-        await refreshAllowance();
-        const fresh = await getAllowance(chainId, selectedToken.address, from, disperseAddr).catch(() => null);
-        if (fresh !== null && fresh >= totalWei) { setAllowance(fresh); break; }
-      }
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setBusy(null);
-      setStatus("");
-    }
-  }
-
-  async function doSend() {
-    if (!disperseAddr) return;
-    if (parsed.errors > 0) { toast.error("Fix invalid rows first"); return; }
-    if (parsed.valid.length === 0) { toast.error("No recipients"); return; }
-    const recipients = parsed.valid.map((r) => r.address);
-    const values = parsed.valid.map((r) => parseUnits(r.amount, decimals));
-    const total = values.reduce((a, b) => a + b, 0n);
-
-    const totalH = formatUnits(total, decimals);
-    if (!confirm(
-      `Send ${totalH} ${symbol} to ${recipients.length} address${recipients.length === 1 ? "" : "es"} via Disperse on ${chain.name}?`,
-    )) return;
-
-    setBusy("send");
-    setStatus("");
-    try {
-      let tx;
-      if (isNative) {
-        if (isLedger) {
-          setStatus("Awaiting Ledger (Blind Signing required for Disperse)…");
-          const { eth } = await connectLedger();
-          const { data, value } = encodeDisperseEther(recipients, values);
-          tx = await ledgerSendRaw({
-            eth, index: ledgerIndex!, chainId,
-            to: disperseAddr, value, data,
-          });
-        } else {
-          if (!privateKey) throw new Error("No signing key available");
-          setStatus("Signing & broadcasting…");
-          tx = await disperseEtherWithKey({ chainId, privateKey, recipients, values });
-        }
-      } else {
-        if (!selectedToken) throw new Error("No token selected");
-        if (isLedger) {
-          setStatus("Awaiting Ledger (Blind Signing required for Disperse)…");
-          const { eth } = await connectLedger();
-          const { data, value } = encodeDisperseToken(selectedToken.address, recipients, values);
-          tx = await ledgerSendRaw({
-            eth, index: ledgerIndex!, chainId,
-            to: disperseAddr, value, data,
-          });
-        } else {
-          if (!privateKey) throw new Error("No signing key available");
-          setStatus("Signing & broadcasting…");
-          tx = await disperseTokenWithKey({
-            chainId, privateKey,
-            tokenAddress: selectedToken.address,
-            recipients, values,
-          });
-        }
-      }
-      toast.success("Broadcast: " + tx.hash.slice(0, 12) + "…");
-      window.open(`${chain.explorer}/tx/${tx.hash}`, "_blank");
-      void refreshBalances();
-      setLastTx({
-        hash: tx.hash,
-        recipientCount: recipients.length,
-        total: totalH,
-        symbol,
-      });
-      // Clear form so it doesn't look like the send didn't happen
-      setRecipientsText("");
-      setEqualAmount("");
-      setCustomAddr("");
-      setCustomTok(null);
-      setAssetIdx("native");
-      setApproveMax(false);
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setBusy(null);
-      setStatus("");
-    }
-  }
-
-  function resetForm() {
-    setLastTx(null);
-    setRecipientsText("");
-    setEqualAmount("");
-    setCustomAddr("");
-    setCustomTok(null);
-    setAssetIdx("native");
-    setApproveMax(false);
-    setAllowance(null);
-  }
-
-  if (!disperseAddr) {
-    return (
-      <Card className="mt-4 p-6">
-        <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Multi-Send on {chain.name}</div>
-        <p className="mt-4 rounded border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
-          The Disperse contract is not deployed on {chain.name}. Multi-Send is unavailable on this chain.
-        </p>
-      </Card>
-    );
-  }
-
-  const balanceForSelected = isNative
-    ? balances.native
-    : assetIdx === "custom"
-      ? balances.custom
-      : balances[assetIdx];
-
-  return (
-    <Card className="mt-4 p-6">
-      {lastTx && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 font-mono text-sm text-emerald-600">
-            <Check className="h-5 w-5" />
-            <span className="font-semibold">Multi-Send successful</span>
-          </div>
-          <div className="rounded border border-border bg-muted/30 p-4 font-mono text-xs space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Tx hash</span>
-              <a
-                href={`${chain.explorer}/tx/${lastTx.hash}`}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-1 text-foreground hover:underline"
-              >
-                {shorten(lastTx.hash)} <ExternalLink className="h-3 w-3" />
-              </a>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Recipients</span>
-              <span>{lastTx.recipientCount}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Total sent</span>
-              <span>{lastTx.total} {lastTx.symbol}</span>
-            </div>
-          </div>
-          <Button onClick={resetForm} className="font-mono">Send another →</Button>
-        </div>
-      )}
-
-      {!lastTx && (
-        <>
-          <div className="flex items-center justify-between">
-        <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
-          Multi-Send on {chain.name}
-        </div>
-        <button
-          type="button"
-          onClick={() => { void refreshBalances(); void refreshAllowance(); }}
-          className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground hover:text-foreground"
-        >
-          ↻ Refresh
-        </button>
-      </div>
-      <p className="mt-1 font-mono text-[10px] text-muted-foreground">
-        Send one asset to many recipients in a single tx via the Disperse contract. Signs from this address.
-      </p>
-
-      <div className="mt-5 space-y-4">
-        {/* Asset */}
-        <div>
-          <Label className="font-mono text-xs uppercase tracking-widest">Asset</Label>
-          <Select value={assetIdx} onValueChange={setAssetIdx}>
-            <SelectTrigger className="mt-2 font-mono"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="native">
-                <span className="flex w-full items-center justify-between gap-4">
-                  <span>{chain.symbol} (native)</span>
-                  <span className="font-mono text-xs text-muted-foreground">{balances.native ?? "…"}</span>
-                </span>
-              </SelectItem>
-              {chain.tokens.map((t, i) => (
-                <SelectItem key={t.address} value={String(i)}>
-                  <span className="flex w-full items-center justify-between gap-4">
-                    <span>{t.symbol} — {t.name}</span>
-                    <span className="font-mono text-xs text-muted-foreground">{balances[String(i)] ?? "…"}</span>
-                  </span>
-                </SelectItem>
-              ))}
-              <SelectItem value="custom">Custom token…</SelectItem>
-            </SelectContent>
-          </Select>
-          {assetIdx === "custom" && (
-            <div className="mt-2 flex gap-2">
-              <Input
-                className="font-mono"
-                placeholder="0xContractAddress…"
-                value={customAddr}
-                onChange={(e) => setCustomAddr(e.target.value)}
-              />
-              <Button type="button" onClick={resolveCustom} variant="outline" className="font-mono">
-                Resolve
-              </Button>
-            </div>
-          )}
-          {assetIdx === "custom" && customTok && (
-            <div className="mt-2 font-mono text-[10px] text-muted-foreground">
-              ✓ {customTok.symbol} · {customTok.name} · {customTok.decimals} decimals
-            </div>
-          )}
-        </div>
-
-        {/* Recipients textarea */}
-        <div>
-          <div className="flex items-center justify-between">
-            <Label className="font-mono text-xs uppercase tracking-widest">Recipients</Label>
-            <span className="font-mono text-[10px] text-muted-foreground">
-              one per line · "address" or "address,amount"
-            </span>
-          </div>
-          <Textarea
-            className="mt-2 min-h-[140px] font-mono text-xs"
-            placeholder={`0xabc...,12.5\n0xdef...,7\n0x123...   # uses Equal amount below`}
-            value={recipientsText}
-            onChange={(e) => setRecipientsText(e.target.value)}
-          />
-        </div>
-
-        {/* Equal amount */}
-        <div>
-          <Label className="font-mono text-xs uppercase tracking-widest">Equal amount (optional)</Label>
-          <Input
-            className="mt-2 font-mono"
-            type="text"
-            inputMode="decimal"
-            placeholder={`Applied to rows with no amount (${symbol})`}
-            value={equalAmount}
-            onChange={(e) => setEqualAmount(e.target.value)}
-          />
-        </div>
-
-        {/* Summary */}
-        <div className="rounded border border-border bg-muted/30 p-3 font-mono text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>
-              {parsed.valid.length} valid recipient{parsed.valid.length === 1 ? "" : "s"}
-              {parsed.errors > 0 && <span className="text-destructive"> · {parsed.errors} error{parsed.errors === 1 ? "" : "s"}</span>}
-            </span>
-            <span>
-              Total: <span className="text-foreground">{formatUnits(totalWei, decimals)} {symbol}</span>
-            </span>
-          </div>
-          <div className="mt-1 text-[10px] text-muted-foreground">
-            Balance: {balanceForSelected ?? "…"} {symbol}
-            {!isNative && allowance !== null && (
-              <> · Allowance: {formatUnits(allowance, decimals)} {symbol}</>
-            )}
-          </div>
-          {parsed.errors > 0 && (
-            <ul className="mt-2 max-h-24 space-y-0.5 overflow-y-auto text-[10px] text-destructive">
-              {parsed.rows.filter((r) => r.error).slice(0, 10).map((r, i) => (
-                <li key={i}>line {r.line}: {r.error} — {r.address ?? ""}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        {/* Approval / Send */}
-        {!isNative && (
-          <label className="flex items-center gap-2 font-mono text-[10px] text-muted-foreground">
-            <input type="checkbox" checked={approveMax} onChange={(e) => setApproveMax(e.target.checked)} />
-            Approve unlimited (one-time, skips re-approve on next batch)
-          </label>
-        )}
-
-        <div className="flex flex-wrap gap-2">
-          {needsApproval && (
-            <Button
-              type="button"
-              onClick={doApprove}
-              disabled={busy !== null || allowanceLoading || totalWei === 0n}
-              className="font-mono"
-            >
-              {busy === "approve" ? "Approving…" : `Approve ${symbol}`}
-            </Button>
-          )}
-          <Button
-            type="button"
-            onClick={doSend}
-            disabled={
-              busy !== null ||
-              parsed.valid.length === 0 ||
-              parsed.errors > 0 ||
-              (!isNative && (allowance === null || allowance < totalWei))
-            }
-            className="font-mono"
-          >
-            {busy === "send" ? "Sending…" : "Review & Send →"}
-          </Button>
-        </div>
-
-        {busy && status && <p className="font-mono text-xs text-muted-foreground">{status}</p>}
-        {isLedger && (
-          <p className="font-mono text-[10px] text-muted-foreground">
-            Ledger doesn't clear-sign Disperse — enable Blind Signing in the Ethereum app for the send tx. Approve clear-signs normally.
-          </p>
-        )}
-      </div>
-        </>
-      )}
-    </Card>
-  );
-}
-
-
-function XpubPanel({ xpub }: { xpub: string }) {
-  const [dataUrl, setDataUrl] = useState("");
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    if (shown) QRCode.toDataURL(xpub, { margin: 1, width: 240 }).then(setDataUrl);
-  }, [shown, xpub]);
-  return (
-    <Card className="mt-4 p-6">
-      <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Account extended public key</div>
-      <div className="mt-2 font-mono text-xs text-muted-foreground">Derivation path: m/44'/60'/0'</div>
-      <p className="mt-3 text-sm text-muted-foreground">
-        Your <code className="font-mono">xpub</code> lets anyone derive your receiving addresses, but cannot spend funds. Share it carefully — it links all addresses under this account together.
-      </p>
-      {!shown ? (
-        <Button onClick={() => setShown(true)} className="mt-4 font-mono">Reveal xpub</Button>
-      ) : (
-        <div className="mt-4 space-y-4">
-          <div className="break-all rounded border border-border bg-muted/30 p-4 font-mono text-xs">{xpub}</div>
-          <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => copy(xpub, "xpub copied")} className="font-mono">Copy</Button>
-            <Button size="sm" variant="outline" onClick={() => setShown(false)} className="font-mono">Hide</Button>
-          </div>
-          {dataUrl && <img src={dataUrl} alt="xpub QR" className="rounded border border-border" />}
-        </div>
-      )}
-    </Card>
-  );
-}
-
-type ScanRow = {
-  index: number;
-  address: string;
-  native: { raw: bigint; formatted: string };
-  tokens: { token: TokenInfo; raw: bigint; formatted: string }[];
-};
-
-function ScanPanel({
-  chainId,
-  secret,
-  defaultDestination,
-}: {
-  chainId: ChainId;
-  secret: Secret;
-  defaultDestination: string;
-}) {
-  const chain = CHAINS[chainId];
-  const isLedger = secret.kind === "ledger";
-  const [scanCount, setScanCount] = useState(20);
-  const [scanning, setScanning] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [rows, setRows] = useState<ScanRow[]>([]);
-  const [destination, setDestination] = useState(defaultDestination);
-  const [sweepingKey, setSweepingKey] = useState<string | null>(null);
-  const [status, setStatus] = useState("");
-  const [hideNative, setHideNative] = useState(false);
-
-  const addresses = useMemo(() => {
-    if (secret.kind === "mnemonic") return deriveAddresses(secret.value, scanCount, 0);
-    if (secret.kind === "ledger") return deriveAddressesFromXpub(secret.value, scanCount, 0);
-    return [];
-  }, [secret, scanCount]);
-
-  async function scan() {
-    setScanning(true);
-    setRows([]);
-    setProgress(0);
-    try {
-      const found: ScanRow[] = [];
-      // Scan with small concurrency to avoid hammering RPCs
-      const concurrency = 4;
-      let i = 0;
-      async function worker() {
-        while (i < addresses.length) {
-          const a = addresses[i++];
-          try {
-            const [n, ...tb] = await Promise.all([
-              getNativeBalance(chainId, a.address),
-              ...chain.tokens.map((t) =>
-                getTokenBalance(chainId, t, a.address).catch(() => ({ raw: 0n, formatted: "0" })),
-              ),
-            ]);
-            const tokens = chain.tokens
-              .map((t, k) => ({ token: t, raw: tb[k].raw, formatted: tb[k].formatted }))
-              .filter((x) => x.raw > 0n);
-            if (n.raw > 0n || tokens.length > 0) {
-              found.push({ index: a.index, address: a.address, native: n, tokens });
-              setRows([...found].sort((x, y) => x.index - y.index));
-            }
-          } catch {
-            /* skip */
-          }
-          setProgress((p) => p + 1);
-        }
-      }
-      await Promise.all(Array.from({ length: concurrency }, worker));
-      if (found.length === 0) toast.info("No balances found in scanned range");
-      else toast.success(`Found ${found.length} address${found.length === 1 ? "" : "es"} with balance`);
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setScanning(false);
-    }
-  }
-
-  async function executeSweep(row: ScanRow, asset: "native" | TokenInfo): Promise<{ hash: string } | null> {
-    let amount: string;
-    if (asset === "native") {
-      setStatus("Estimating gas…");
-      const est = await estimateNativeSweep(chainId, row.address);
-      if (est.sendable <= 0n) {
-        throw new Error(`Balance too low to cover gas (need ~${est.formattedCost} ${chain.symbol})`);
-      }
-      amount = est.formattedSendable;
-    } else {
-      const found = row.tokens.find((t) => t.token.address === asset.address);
-      if (!found) throw new Error("Token balance missing");
-      amount = found.formatted;
-    }
-
-    if (secret.kind === "ledger") {
-      setStatus("Awaiting Ledger confirmation…");
-      const { eth } = await connectLedger();
-      return asset === "native"
-        ? await ledgerSendNative({ eth, index: row.index, chainId, to: destination.trim(), amount })
-        : await ledgerSendToken({ eth, index: row.index, chainId, token: asset, to: destination.trim(), amount });
-    } else if (secret.kind === "mnemonic") {
-      const pk = derivePrivateKey(secret.value, row.index);
-      setStatus("Signing & broadcasting…");
-      return asset === "native"
-        ? await sendNative({ chainId, privateKey: pk, to: destination.trim(), amount })
-        : await sendToken({ chainId, privateKey: pk, token: asset, to: destination.trim(), amount });
-    } else {
-      throw new Error("Imported single-key wallets cannot sweep multiple addresses");
-    }
-  }
-
-  async function sweep(row: ScanRow, asset: "native" | TokenInfo) {
-    if (!/^0x[a-fA-F0-9]{40}$/.test(destination.trim())) {
-      toast.error("Set a valid destination address first");
-      return;
-    }
-    if (destination.trim().toLowerCase() === row.address.toLowerCase()) {
-      toast.error("Destination is the same as source");
-      return;
-    }
-    const key = `${row.index}-${asset === "native" ? "native" : asset.address}`;
-    setSweepingKey(key);
-    setStatus("");
-    try {
-      // Confirmation prompts
-      if (asset === "native") {
-        const est = await estimateNativeSweep(chainId, row.address);
-        if (est.sendable <= 0n) throw new Error(`Balance too low to cover gas (need ~${est.formattedCost} ${chain.symbol})`);
-        if (!confirm(`Sweep ${est.formattedSendable} ${chain.symbol} (after ~${est.formattedCost} gas) from #${row.index} ${row.address} → ${destination}?`)) {
-          setSweepingKey(null);
-          return;
-        }
-      } else {
-        const found = row.tokens.find((t) => t.token.address === asset.address);
-        if (!found) throw new Error("Token balance missing");
-        if (!confirm(`Sweep ${found.formatted} ${asset.symbol} from #${row.index} ${row.address} → ${destination}? (gas paid in ${chain.symbol})`)) {
-          setSweepingKey(null);
-          return;
-        }
-      }
-      const tx = await executeSweep(row, asset);
-      if (!tx) return;
-      toast.success("Broadcast: " + tx.hash.slice(0, 12) + "…");
-      window.open(`${chain.explorer}/tx/${tx.hash}`, "_blank");
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setSweepingKey(null);
-      setStatus("");
-    }
-  }
-
-  async function sweepAll() {
-    if (!/^0x[a-fA-F0-9]{40}$/.test(destination.trim())) {
-      toast.error("Set a valid destination address first");
-      return;
-    }
-    const dest = destination.trim().toLowerCase();
-    // Build job list: tokens first per row, then native last (so token gas isn't spent first)
-    type Job = { row: ScanRow; asset: "native" | TokenInfo };
-    const jobs: Job[] = [];
-    const visible = rows.filter((r) => r.tokens.length > 0 || !hideNative);
-    for (const row of visible) {
-      if (row.address.toLowerCase() === dest) continue;
-      for (const t of row.tokens) jobs.push({ row, asset: t.token });
-    }
-    if (!hideNative) {
-      for (const row of visible) {
-        if (row.address.toLowerCase() === dest) continue;
-        if (row.native.raw > 0n) jobs.push({ row, asset: "native" });
-      }
-    }
-    if (jobs.length === 0) {
-      toast.info("Nothing to sweep");
-      return;
-    }
-    const ledgerNote = isLedger ? `\n\nYou will be prompted on your Ledger for each transaction.` : "";
-    if (!confirm(`Sweep ALL ${jobs.length} balance${jobs.length === 1 ? "" : "s"} → ${destination}?${ledgerNote}\n\nFailures will be skipped and reported at the end.`)) {
-      return;
-    }
-    let ok = 0;
-    let failed = 0;
-    for (let i = 0; i < jobs.length; i++) {
-      const { row, asset } = jobs[i];
-      const key = `${row.index}-${asset === "native" ? "native" : asset.address}`;
-      setSweepingKey(key);
-      setStatus(`Sweeping ${i + 1}/${jobs.length}…`);
-      try {
-        const tx = await executeSweep(row, asset);
-        if (tx) {
-          ok++;
-          toast.success(`#${row.index} ${asset === "native" ? chain.symbol : asset.symbol}: ${tx.hash.slice(0, 12)}…`);
-        }
-      } catch (e) {
-        failed++;
-        toast.error(`#${row.index} ${asset === "native" ? chain.symbol : asset.symbol}: ${(e as Error).message}`);
-      }
-    }
-    setSweepingKey(null);
-    setStatus("");
-    if (failed === 0) toast.success(`Swept ${ok}/${jobs.length} balances`);
-    else toast.warning(`Swept ${ok}/${jobs.length} — ${failed} failed`);
-  }
-
-
-  return (
-    <Card className="mt-4 p-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-        <div className="min-w-0">
-          <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Scan addresses on {chain.name}</div>
-          <p className="mt-1 text-xs text-muted-foreground">Checks derived addresses 0…{scanCount - 1} for native & known token balances.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Input
-            type="number"
-            min={1}
-            max={200}
-            value={scanCount}
-            onChange={(e) => setScanCount(Math.max(1, Math.min(200, Number(e.target.value) || 1)))}
-            className="w-20 font-mono"
-          />
-          <Button onClick={scan} disabled={scanning} className="flex-1 font-mono sm:flex-none">
-            {scanning ? `Scanning ${progress}/${addresses.length}…` : "Scan"}
-          </Button>
-        </div>
-      </div>
-
-      <div className="mt-6">
-        <Label className="font-mono text-xs uppercase tracking-widest">Sweep destination</Label>
-        <div className="mt-2 flex gap-2">
-          <Input className="font-mono" placeholder="0x… destination address" value={destination} onChange={(e) => setDestination(e.target.value)} />
-          <Button variant="outline" onClick={() => setDestination(defaultDestination)} className="font-mono whitespace-nowrap">Use #0</Button>
-        </div>
-        <p className="mt-2 text-xs text-muted-foreground">
-          {isLedger
-            ? "Each sweep will prompt your Ledger device. Sweep native last — token sweeps need native gas at the source."
-            : "Sweep native last — token sweeps need native gas at the source address."}
-        </p>
-        <label className="mt-2 flex items-center gap-2 font-mono text-xs text-muted-foreground">
-          <input type="checkbox" checked={hideNative} onChange={(e) => setHideNative(e.target.checked)} />
-          Hide {chain.symbol} balances (we don't sweep them)
-        </label>
-      </div>
-
-      <FundGasPanel
-        chainId={chainId}
-        secret={secret}
-        sourceAddress={defaultDestination}
-        rows={rows}
-        scanCount={scanCount}
-        addresses={addresses}
-      />
-
-
-      {rows.length > 0 && (
-        <div className="mt-6 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
-              {rows.filter((r) => r.tokens.length > 0 || !hideNative).length} address{rows.filter((r) => r.tokens.length > 0 || !hideNative).length === 1 ? "" : "es"} with balance
-            </div>
-            <Button
-              size="sm"
-              onClick={sweepAll}
-              disabled={sweepingKey !== null}
-              className="font-mono"
-            >
-              {sweepingKey !== null ? (status || "Sweeping…") : "Sweep All"}
-            </Button>
-          </div>
-
-          {rows.filter((r) => r.tokens.length > 0 || !hideNative).map((row) => (
-            <div key={row.index} className="rounded border border-border p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className="break-all font-mono text-xs text-muted-foreground">#{row.index} · {row.address}</div>
-                <Button size="sm" variant="ghost" onClick={() => copy(row.address, "Address copied")} className="shrink-0 font-mono text-xs">Copy</Button>
-              </div>
-              <div className="mt-3 space-y-2">
-                {row.native.raw > 0n && !hideNative && (
-                  <div className="flex items-center justify-between gap-2 rounded bg-muted/30 px-3 py-2">
-                    <div>
-                      <div className="font-mono text-sm">{row.native.formatted} {chain.symbol}</div>
-                      <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Native</div>
-                    </div>
-                    <Button
-                      size="sm"
-                      onClick={() => sweep(row, "native")}
-                      disabled={sweepingKey !== null}
-                      className="font-mono"
-                    >
-                      {sweepingKey === `${row.index}-native` ? "…" : "Sweep"}
-                    </Button>
-                  </div>
-                )}
-                {row.tokens.map((t) => (
-                  <div key={t.token.address} className="flex items-center justify-between gap-2 rounded border border-border px-3 py-2">
-                    <div>
-                      <div className="font-mono text-sm">{t.formatted} {t.token.symbol}</div>
-                      <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">{t.token.name}</div>
-                    </div>
-                    <Button
-                      size="sm"
-                      onClick={() => sweep(row, t.token)}
-                      disabled={sweepingKey !== null}
-                      className="font-mono"
-                    >
-                      {sweepingKey === `${row.index}-${t.token.address}` ? "…" : "Sweep"}
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {sweepingKey && status && <p className="mt-3 font-mono text-xs text-muted-foreground">{status}</p>}
-    </Card>
-  );
-}
-// silence unused import warning when ledger isn't used
-void formatUnits;
-
-function FundGasPanel({
-  chainId,
-  secret,
-  sourceAddress,
-  rows,
-  scanCount,
-  addresses,
-}: {
-  chainId: ChainId;
-  secret: Secret;
-  sourceAddress: string;
-  rows: ScanRow[];
-  scanCount: number;
-  addresses: { index: number; address: string }[];
-}) {
-  const chain = CHAINS[chainId];
-  const disperseAddr = getDisperseAddress(chainId);
-  const isLedger = secret.kind === "ledger";
-  const [equalAmount, setEqualAmount] = useState("");
-  const [smartAmount, setSmartAmount] = useState("0.001");
-  const [skipZero, setSkipZero] = useState(true);
-  const [busy, setBusy] = useState<null | "smart" | "equal">(null);
-
-  const [status, setStatus] = useState("");
-  const [sweepCost, setSweepCost] = useState<bigint | null>(null);
-  const [sourceBalance, setSourceBalance] = useState<bigint | null>(null);
-  const [qrOpen, setQrOpen] = useState(false);
-  const [qrReason, setQrReason] = useState<string | null>(null);
-
-  async function refreshSourceBalance() {
-    try {
-      const { raw } = await getNativeBalance(chainId, sourceAddress);
-      setSourceBalance(raw);
-      return raw;
-    } catch {
-      return null;
-    }
-  }
-
-  useEffect(() => {
-    let cancelled = false;
-    getNativeSweepCost(chainId)
-      .then((c) => { if (!cancelled) setSweepCost(c); })
-      .catch(() => {});
-    refreshSourceBalance();
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chainId, sourceAddress]);
-
-
-  // Suggested per-address amount = ~1.5x a single sweep tx
-  const suggested = sweepCost ? formatEther((sweepCost * 150n) / 100n) : "";
-
-  // Smart top-up: addresses with tokens but native < sweepCost. Each gets a flat configurable amount.
-  const smartTargets = useMemo(() => {
-    if (!sweepCost) return [];
-    let flat: bigint;
-    try { flat = smartAmount && Number(smartAmount) > 0 ? ethToWei(smartAmount) : 0n; }
-    catch { flat = 0n; }
-    return rows
-      .filter((r) => r.tokens.length > 0 && r.index !== 0 && r.native.raw < sweepCost)
-      .map((r) => ({ index: r.index, address: r.address, topUp: flat, currentNative: r.native.raw }));
-  }, [rows, sweepCost, smartAmount]);
-
-
-  const smartTotal = smartTargets.reduce((a, t) => a + t.topUp, 0n);
-
-  async function doFund(recipients: string[], values: bigint[], label: string) {
-    if (!disperseAddr) return;
-    if (recipients.length === 0) {
-      toast.error("No recipients to fund");
-      return;
-    }
-    const total = values.reduce((a, b) => a + b, 0n);
-
-    // Balance gate — surface the QR if #0 doesn't have enough native.
-    const bal = await refreshSourceBalance();
-    if (bal !== null && bal < total) {
-      const short = formatEther(total - bal);
-      setQrReason(`#0 needs ~${short} more ${chain.symbol} — scan to top it up.`);
-      setQrOpen(true);
-      toast.error(`Insufficient balance on #0 — need ${short} more ${chain.symbol}`);
-      return;
-    }
-
-    if (!confirm(
-      `Send ${formatEther(total)} ${chain.symbol} total to ${recipients.length} address${recipients.length === 1 ? "" : "es"} via Disperse on ${chain.name}? (${label})`,
-    )) return;
-
-
-    setBusy(label === "Smart top-up" ? "smart" : "equal");
-    setStatus("");
-    try {
-      let tx;
-      if (secret.kind === "ledger") {
-        setStatus("Awaiting Ledger confirmation (Blind Signing required for Disperse)…");
-        const { eth } = await connectLedger();
-        const { data, value } = encodeDisperseEther(recipients, values);
-        tx = await ledgerSendRaw({ eth, index: 0, chainId, to: disperseAddr, value, data });
-      } else if (secret.kind === "mnemonic") {
-        const pk = derivePrivateKey(secret.value, 0);
-        setStatus("Signing & broadcasting…");
-        tx = await disperseEtherWithKey({ chainId, privateKey: pk, recipients, values });
-      } else {
-        throw new Error("Imported single-key wallets cannot use bulk funding");
-      }
-      toast.success("Broadcast: " + tx.hash.slice(0, 12) + "…");
-      window.open(`${chain.explorer}/tx/${tx.hash}`, "_blank");
-      refreshSourceBalance();
-
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setBusy(null);
-      setStatus("");
-    }
-  }
-
-  function fundSmart() {
-    const recipients = smartTargets.map((t) => t.address);
-    const values = smartTargets.map((t) => t.topUp);
-    void doFund(recipients, values, "Smart top-up");
-  }
-
-  function fundEqual() {
-    if (!equalAmount || Number(equalAmount) <= 0) {
-      toast.error("Enter a per-address amount");
-      return;
-    }
-    let value: bigint;
-    try { value = ethToWei(equalAmount); }
-    catch { toast.error("Invalid amount"); return; }
-    const recipients = addresses
-      .filter((a) => !(skipZero && a.index === 0))
-      .map((a) => a.address);
-    const values = recipients.map(() => value);
-    void doFund(recipients, values, "Fund all equally");
-  }
-
-  return (
-    <Card className="mt-6 border-dashed p-4">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Fund gas · from #0</div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            One on‑chain tx funds many addresses via the Disperse contract. Source: {shorten(sourceAddress)}
-            {sourceBalance !== null && (
-              <> · <span className="font-mono">{formatEther(sourceBalance)} {chain.symbol}</span></>
-            )}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => { setQrReason(null); setQrOpen(true); }}
-            className="font-mono"
-          >
-            <QrCode className="mr-1 h-3.5 w-3.5" /> Fund #0
-          </Button>
-          <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-            gas/sweep ≈ {sweepCost ? formatEther(sweepCost) : "…"} {chain.symbol}
-          </div>
-        </div>
-      </div>
-
-
-      {!disperseAddr && (
-        <p className="mt-3 rounded border border-destructive/40 bg-destructive/5 p-2 text-xs text-destructive">
-          Disperse contract not deployed on {chain.name}.
-        </p>
-      )}
-
-      {isLedger && disperseAddr && (
-        <p className="mt-3 rounded border border-border bg-muted/30 p-2 text-xs text-muted-foreground">
-          Ledger doesn't clear‑sign Disperse — enable Blind Signing for this one approval. Subsequent sweeps clear‑sign normally.
-        </p>
-      )}
-
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        {/* Smart top-up */}
-        <div className="rounded border border-border p-3">
-          <div className="font-mono text-xs uppercase tracking-widest">Smart top‑up</div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Sends a flat amount to every scanned address that holds tokens but lacks gas.
-          </p>
-          <div className="mt-3">
-            <Label className="font-mono text-[10px] uppercase tracking-widest">Amount per address ({chain.symbol})</Label>
-            <Input
-              className="mt-1 font-mono"
-              type="text"
-              inputMode="decimal"
-              placeholder="0.001"
-              value={smartAmount}
-              onChange={(e) => setSmartAmount(e.target.value)}
-            />
-            {suggested && (
-              <button
-                type="button"
-                className="mt-1 font-mono text-[10px] text-muted-foreground hover:text-foreground"
-                onClick={() => setSmartAmount(suggested)}
-              >
-                Use gas‑only ({suggested})
-              </button>
-            )}
-          </div>
-          <div className="mt-3 font-mono text-xs">
-            {smartTargets.length === 0
-              ? <span className="text-muted-foreground">No targets {rows.length === 0 ? "(scan first)" : "(everyone has enough gas)"}</span>
-              : <>
-                  {smartTargets.length} address{smartTargets.length === 1 ? "" : "es"} · total {formatEther(smartTotal)} {chain.symbol}
-                  <ul className="mt-2 max-h-32 space-y-0.5 overflow-y-auto text-[10px] text-muted-foreground">
-                    {smartTargets.slice(0, 10).map((t) => (
-                      <li key={t.index}>#{t.index} {shorten(t.address)} ← {formatEther(t.topUp)}</li>
-                    ))}
-                    {smartTargets.length > 10 && <li>…and {smartTargets.length - 10} more</li>}
-                  </ul>
-                </>}
-          </div>
-
-          <Button
-            onClick={fundSmart}
-            disabled={!disperseAddr || busy !== null || smartTargets.length === 0 || !smartAmount || Number(smartAmount) <= 0}
-            className="mt-3 w-full font-mono"
-            size="sm"
-          >
-            {busy === "smart" ? "Funding…" : "Fund top‑ups"}
-          </Button>
-        </div>
-
-        {/* Equal fund */}
-        <div className="rounded border border-border p-3">
-          <div className="font-mono text-xs uppercase tracking-widest">Fund all equally</div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Sends the same amount to every address in the derived range (0…{scanCount - 1}).
-          </p>
-          <div className="mt-3 space-y-2">
-            <div>
-              <Label className="font-mono text-[10px] uppercase tracking-widest">Amount per address ({chain.symbol})</Label>
-              <Input
-                className="mt-1 font-mono"
-                type="text"
-                inputMode="decimal"
-                placeholder={suggested || "0.0"}
-                value={equalAmount}
-                onChange={(e) => setEqualAmount(e.target.value)}
-              />
-              {suggested && (
-                <button
-                  type="button"
-                  className="mt-1 font-mono text-[10px] text-muted-foreground hover:text-foreground"
-                  onClick={() => setEqualAmount(suggested)}
-                >
-                  Use suggested ({suggested})
-                </button>
-              )}
-            </div>
-            <label className="flex items-center gap-2 font-mono text-xs">
-              <input type="checkbox" checked={skipZero} onChange={(e) => setSkipZero(e.target.checked)} />
-              Skip #0 (source address)
-            </label>
-            <div className="font-mono text-[10px] text-muted-foreground">
-              Recipients: {addresses.length - (skipZero ? 1 : 0)} · Total: {equalAmount && Number(equalAmount) > 0
-                ? `${(Number(equalAmount) * (addresses.length - (skipZero ? 1 : 0))).toFixed(8)} ${chain.symbol}`
-                : "—"}
-            </div>
-          </div>
-          <Button
-            onClick={fundEqual}
-            disabled={!disperseAddr || busy !== null || !equalAmount}
-            className="mt-3 w-full font-mono"
-            size="sm"
-          >
-            {busy === "equal" ? "Funding…" : "Fund all"}
-          </Button>
-        </div>
-      </div>
-
-      {busy && status && <p className="mt-3 font-mono text-xs text-muted-foreground">{status}</p>}
-
-      <AddressQrDialog
-        open={qrOpen}
-        onOpenChange={setQrOpen}
-        address={sourceAddress}
-        chainName={chain.name}
-        symbol={chain.symbol}
-        title="Fund address #0"
-        reason={qrReason}
-      />
-    </Card>
-  );
-}
-
-function AddressQrDialog({
-  open,
-  onOpenChange,
-  address,
-  chainName,
-  symbol,
-  title,
-  reason,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  address: string;
-  chainName: string;
-  symbol: string;
-  title: string;
-  reason?: string | null;
-}) {
-  const [dataUrl, setDataUrl] = useState("");
-  useEffect(() => {
-    if (!open) return;
-    QRCode.toDataURL(address, { margin: 1, width: 280 }).then(setDataUrl).catch(() => {});
-  }, [open, address]);
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle className="font-mono">{title}</DialogTitle>
-          <DialogDescription>
-            Send {symbol} on <span className="font-mono">{chainName}</span> to this address.
-          </DialogDescription>
-        </DialogHeader>
-        {reason && (
-          <p className="rounded border border-destructive/40 bg-destructive/5 p-2 text-xs text-destructive">
-            {reason}
-          </p>
-        )}
-        <div className="flex flex-col items-center gap-3">
-          {dataUrl && <img src={dataUrl} alt="address QR" className="rounded border border-border" />}
-          <div className="break-all text-center font-mono text-xs">{address}</div>
-          <Button size="sm" variant="outline" onClick={() => copy(address, "Address copied")} className="font-mono">
-            Copy address
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-
