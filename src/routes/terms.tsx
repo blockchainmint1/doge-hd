@@ -1,12 +1,12 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 
 
 export const Route = createFileRoute("/terms")({
   head: () => ({
     meta: [
-      { title: "Terms — EVM Wallet" },
-      { name: "description", content: "Terms of use for EVM Wallet. Experimental self-custody software, provided as-is." },
-      { property: "og:title", content: "Terms — EVM Wallet" },
+      { title: "Terms — LTC Ledger Reader" },
+      { name: "description", content: "Terms of use for LTC Ledger Reader. Experimental self-custody software, provided as-is." },
+      { property: "og:title", content: "Terms — LTC Ledger Reader" },
       { property: "og:description", content: "Experimental self-custody software, provided as-is." },
     ],
   }),
@@ -25,7 +25,7 @@ function TermsPage() {
 
         <section className="mt-10 space-y-6 text-sm leading-relaxed text-muted-foreground">
           <p>
-            By using EVM Wallet (the "Software") you agree to these terms. If you do not agree, do not use
+            By using LTC Ledger Reader (the "Software") you agree to these terms. If you do not agree, do not use
             the Software.
           </p>
 
@@ -106,7 +106,7 @@ function TermsPage() {
           </div>
 
           <p>
-            EVM Wallet is part of the{" "}
+            LTC Ledger Reader is part of the{" "}
             <a href="https://honest.money" target="_blank" rel="noopener noreferrer" className="underline-offset-4 hover:text-foreground hover:underline">honest.money</a>{" "}
             ecosystem.
           </p>
