@@ -46,10 +46,11 @@ function PrivacyPage() {
               What leaves your browser
             </h2>
             <p>
-              To show balances and broadcast transactions, your browser talks directly to public RPC
-              endpoints for Ethereum, BNB Smart Chain, and Base (e.g. publicnode.com, llamarpc.com,
-              cloudflare-eth.com, ankr.com, binance.org, base.org). Those providers can see your IP
-              address and the addresses you query. They cannot see your seed or private key.
+              To show balances, your browser talks directly to the public Trezor
+              blockbook API for Dogecoin (doge1.trezor.io). That provider can
+              see your IP address and the addresses you query. It cannot see
+              your seed or any private key — this app is read-only and holds no
+              keys.
             </p>
           </div>
 
