@@ -127,43 +127,20 @@ function WalletPage() {
           buckets.push({ type: t, account: a, chain: 1, lastUsed: -1, nextIndex: 0, done: false });
         }
       }
-      // Also short-circuit an account if its receive chain (chain 0, index 0)
-      // has never been used — skip remaining higher account indices for that type.
-      const accountUsed: Record<string, boolean> = {};
+      // Ledger Live lets users create account N without first using account
+      // N-1, so we scan every account index up to MAX_ACCOUNTS regardless of
+      // whether the previous one has activity.
 
-      const nextJob = () => {
-        for (const b of buckets) {
-          if (b.done) continue;
-          // Skip untouched higher accounts (BIP44: don't scan account n+1 if n unused)
-          if (b.account > 0) {
-            const prev = accountUsed[`${b.type}:${b.account - 1}`];
-            if (prev === false) { b.done = true; continue; }
-            if (prev === undefined) continue; // wait for previous account result
-          }
-          return b;
-        }
-        return null;
-      };
-
-      // We need to run derivations sequentially since Ledger transport is
-      // single-threaded, but keep transport open across all of them.
-      const pending: Array<{ b: Bucket; addr: LtcAddress }> = [];
-      // Collect the next batch of jobs the plan currently allows.
+      // Collect the next batch of jobs (one per active bucket).
       const buildBatch = (): Array<{ accountType: LtcAccountType; accountIndex: number; chain: 0 | 1; index: number }> => {
-        const out: typeof pending = [];
         const jobs: Array<{ accountType: LtcAccountType; accountIndex: number; chain: 0 | 1; index: number }> = [];
         for (const b of buckets) {
           if (b.done) continue;
-          if (b.account > 0) {
-            const prev = accountUsed[`${b.type}:${b.account - 1}`];
-            if (prev === false) { b.done = true; continue; }
-            if (prev === undefined) continue;
-          }
           jobs.push({ accountType: b.type, accountIndex: b.account, chain: b.chain, index: b.nextIndex });
         }
-        void out;
         return jobs;
       };
+
 
       // Iterative rounds — each round derives one address per active bucket,
       // then updates bucket state from explorer stats and rebuilds the next round.
