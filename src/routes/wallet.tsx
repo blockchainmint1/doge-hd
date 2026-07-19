@@ -335,7 +335,34 @@ function WalletPage() {
               )}
             </Button>
           </div>
+
+          <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-border/60 pt-4">
+            <Button
+              onClick={deepScan}
+              disabled={deepScanning || connecting}
+              variant="secondary"
+              className="font-mono"
+            >
+              {deepScanning ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Deep scanning…
+                </>
+              ) : (
+                <>Deep Scan All Accounts</>
+              )}
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              Walks BIP84 / BIP49 / BIP44 across accounts 0–4, both receive &
+              change chains, with a gap limit of 20. This is how Ledger Live
+              discovers your full balance.
+            </p>
+            {deepProgress && (
+              <p className="w-full font-mono text-xs text-muted-foreground">{deepProgress}</p>
+            )}
+          </div>
         </Card>
+
+
 
         {rows.length > 0 && (
           <Card className="mt-6 p-4 sm:p-6">
