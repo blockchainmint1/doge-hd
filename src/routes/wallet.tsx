@@ -50,6 +50,9 @@ function WalletPage() {
   const [connecting, setConnecting] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
   const [verifying, setVerifying] = useState<string | null>(null);
+  const [deepScanning, setDeepScanning] = useState(false);
+  const [deepProgress, setDeepProgress] = useState<string>("");
+
 
   const totalConfirmed = useMemo(
     () => rows.reduce((s, r) => s + (r.stats?.confirmed ?? 0), 0),
