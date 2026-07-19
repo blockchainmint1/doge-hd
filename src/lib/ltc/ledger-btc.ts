@@ -141,23 +141,3 @@ export async function verifyLtcAddress(
     cachedTransport = null;
   }
 }
-
-
-export async function verifyLtcAddress(
-  accountType: LtcAccountType,
-  index: number,
-  accountIndex = 0,
-  chain: 0 | 1 = 0,
-): Promise<string> {
-  const purpose = PURPOSE[accountType];
-  const format = FORMAT[accountType];
-  const path = `${purpose}'/2'/${accountIndex}'/${chain}/${index}`;
-  const { transport, btc } = await connect();
-  try {
-    const r = await btc.getWalletPublicKey(path, { verify: true, format });
-    return r.bitcoinAddress;
-  } finally {
-    try { await (transport as { close: () => Promise<void> }).close(); } catch { /* noop */ }
-    cachedTransport = null;
-  }
-}
