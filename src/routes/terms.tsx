@@ -4,9 +4,9 @@ import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/terms")({
   head: () => ({
     meta: [
-      { title: "Terms — LTC Ledger Reader" },
-      { name: "description", content: "Terms of use for LTC Ledger Reader. Experimental self-custody software, provided as-is." },
-      { property: "og:title", content: "Terms — LTC Ledger Reader" },
+      { title: "Terms — DOGE Ledger Reader" },
+      { name: "description", content: "Terms of use for DOGE Ledger Reader. Experimental self-custody software, provided as-is." },
+      { property: "og:title", content: "Terms — DOGE Ledger Reader" },
       { property: "og:description", content: "Experimental self-custody software, provided as-is." },
     ],
   }),
@@ -25,7 +25,7 @@ function TermsPage() {
 
         <section className="mt-10 space-y-6 text-sm leading-relaxed text-muted-foreground">
           <p>
-            By using LTC Ledger Reader (the "Software") you agree to these terms. If you do not agree, do not use
+            By using DOGE Ledger Reader (the "Software") you agree to these terms. If you do not agree, do not use
             the Software.
           </p>
 
@@ -78,9 +78,11 @@ function TermsPage() {
               Third-party networks
             </h2>
             <p>
-              The Software broadcasts transactions to public blockchains (Ethereum, BNB Smart Chain, Base)
-              via public RPC providers. We do not operate those networks or providers and are not
-              responsible for outages, censorship, reorganizations, or fees.
+              The Software reads balances from public block explorers (Trezor
+              blockbook) and reads public keys from a connected Ledger device.
+              We do not operate the Dogecoin network, the explorer, or the
+              Ledger device, and are not responsible for outages, censorship,
+              reorganizations, or fees.
             </p>
           </div>
 
@@ -106,7 +108,7 @@ function TermsPage() {
           </div>
 
           <p>
-            LTC Ledger Reader is part of the{" "}
+            DOGE Ledger Reader is part of the{" "}
             <a href="https://honest.money" target="_blank" rel="noopener noreferrer" className="underline-offset-4 hover:text-foreground hover:underline">honest.money</a>{" "}
             ecosystem.
           </p>

@@ -4,9 +4,9 @@ import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/privacy")({
   head: () => ({
     meta: [
-      { title: "Privacy — LTC Ledger Reader" },
-      { name: "description", content: "How LTC Ledger Reader handles your data. Self-custody, browser-only, no accounts, no tracking." },
-      { property: "og:title", content: "Privacy — LTC Ledger Reader" },
+      { title: "Privacy — DOGE Ledger Reader" },
+      { name: "description", content: "How DOGE Ledger Reader handles your data. Self-custody, browser-only, no accounts, no tracking." },
+      { property: "og:title", content: "Privacy — DOGE Ledger Reader" },
       { property: "og:description", content: "Self-custody, browser-only, no accounts, no tracking." },
     ],
   }),
@@ -25,7 +25,7 @@ function PrivacyPage() {
 
         <section className="mt-10 space-y-6 text-sm leading-relaxed text-muted-foreground">
           <p>
-            LTC Ledger Reader is a self-custody wallet that runs entirely in your browser. There is no account to
+            DOGE Ledger Reader is a self-custody wallet that runs entirely in your browser. There is no account to
             sign up for, no server that knows who you are, and no analytics or tracking pixels on this site.
           </p>
 
@@ -46,10 +46,11 @@ function PrivacyPage() {
               What leaves your browser
             </h2>
             <p>
-              To show balances and broadcast transactions, your browser talks directly to public RPC
-              endpoints for Ethereum, BNB Smart Chain, and Base (e.g. publicnode.com, llamarpc.com,
-              cloudflare-eth.com, ankr.com, binance.org, base.org). Those providers can see your IP
-              address and the addresses you query. They cannot see your seed or private key.
+              To show balances, your browser talks directly to the public Trezor
+              blockbook API for Dogecoin (doge1.trezor.io). That provider can
+              see your IP address and the addresses you query. It cannot see
+              your seed or any private key — this app is read-only and holds no
+              keys.
             </p>
           </div>
 
