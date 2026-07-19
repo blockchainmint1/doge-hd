@@ -1,7 +1,6 @@
-// Dogecoin explorer client. Uses the public Trezor blockbook API
-// (https://doge1.trezor.io) which is CORS-enabled and returns balances in
-// koinu (1 DOGE = 1e8 koinu).
-const BASE = "https://doge1.trezor.io/api/v2";
+// Dogecoin explorer client. Uses the public Blockchair API which is
+// CORS-enabled and returns balances in koinu (1 DOGE = 1e8 koinu).
+const BASE = "https://api.blockchair.com/dogecoin";
 
 export type AddrStats = {
   address: string;
@@ -10,23 +9,27 @@ export type AddrStats = {
   txCount: number;
 };
 
-type AddrResponse = {
-  address: string;
-  balance: string;
-  unconfirmedBalance?: string;
-  txs?: number;
-  unconfirmedTxs?: number;
+type BlockchairAddr = {
+  balance?: number;
+  unconfirmed_balance?: number;
+  transaction_count?: number | null;
+  output_count?: number;
 };
 
 export async function getAddressStats(address: string): Promise<AddrStats> {
-  const r = await fetch(`${BASE}/address/${encodeURIComponent(address)}?details=basic`);
+  const r = await fetch(
+    `${BASE}/dashboards/address/${encodeURIComponent(address)}?limit=0`,
+  );
   if (!r.ok) throw new Error(`Explorer error ${r.status}`);
-  const j = (await r.json()) as AddrResponse;
+  const j = await r.json();
+  const info: BlockchairAddr = j?.data?.[address]?.address ?? {};
+  const txCount =
+    info.transaction_count ?? info.output_count ?? 0;
   return {
     address,
-    confirmed: Number(j.balance ?? "0"),
-    unconfirmed: Number(j.unconfirmedBalance ?? "0"),
-    txCount: (j.txs ?? 0) + (j.unconfirmedTxs ?? 0),
+    confirmed: Number(info.balance ?? 0),
+    unconfirmed: Number(info.unconfirmed_balance ?? 0),
+    txCount: Number(txCount) || 0,
   };
 }
 
