@@ -10,11 +10,11 @@ export function SiteHeader() {
           className="flex min-w-0 items-center gap-2 font-mono text-sm tracking-widest"
         >
           <span className="inline-block h-2 w-2 shrink-0 bg-primary" />
-          <span className="truncate">LTC LEDGER READER</span>
+          <span className="truncate">DOGE LEDGER READER</span>
         </Link>
         <span className="shrink-0 font-mono text-[10px] uppercase tracking-widest text-muted-foreground sm:text-xs">
           <span>{CURRENT_VERSION}</span>
-          <span className="hidden sm:inline"> · LITECOIN</span>
+          <span className="hidden sm:inline"> · DOGECOIN</span>
         </span>
       </div>
     </header>

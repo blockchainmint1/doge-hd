@@ -4,17 +4,17 @@ import { Card } from "@/components/ui/card";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "LTC Ledger Reader — Read your Litecoin from a Ledger" },
+      { title: "DOGE Ledger Reader — Read your Dogecoin from a Ledger" },
       {
         name: "description",
         content:
-          "Read-only Litecoin wallet. Plug in a Ledger, open the Litecoin app, and see your balances across native SegWit, wrapped SegWit, and legacy accounts.",
+          "Read-only Dogecoin wallet. Plug in a Ledger, open the Dogecoin app, and see your DOGE balances across every account.",
       },
-      { property: "og:title", content: "LTC Ledger Reader — Read your Litecoin from a Ledger" },
+      { property: "og:title", content: "DOGE Ledger Reader — Read your Dogecoin from a Ledger" },
       {
         property: "og:description",
         content:
-          "Read-only Litecoin wallet. Plug in a Ledger, open the Litecoin app, and see your balances across native SegWit, wrapped SegWit, and legacy accounts.",
+          "Read-only Dogecoin wallet. Plug in a Ledger, open the Dogecoin app, and see your DOGE balances across every account.",
       },
     ],
   }),
@@ -26,13 +26,12 @@ function Home() {
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-12 sm:px-6 sm:py-16">
         <h1 className="font-mono text-4xl font-bold tracking-tight md:text-6xl">
-          Read your Litecoin from a Ledger.
+          Read your Dogecoin from a Ledger.
         </h1>
         <p className="mt-6 max-w-2xl text-muted-foreground">
-          Plug in a Ledger, open the Litecoin app, and view balances for your
-          native SegWit (BIP84), wrapped SegWit (BIP49), and legacy (BIP44)
-          accounts. Read-only. Your seed never leaves the device — this page
-          never asks for it.
+          Plug in a Ledger, open the Dogecoin app, and view balances for every
+          legacy (BIP44) account. Read-only. Your seed never leaves the device —
+          this page never asks for it.
         </p>
 
         <div className="mt-12 grid gap-4 md:grid-cols-2">
@@ -45,14 +44,14 @@ function Home() {
                 Connect Ledger & read balances
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
-                WebHID over USB. Open the Litecoin app on the device, click
+                WebHID over USB. Open the Dogecoin app on the device, click
                 Connect, then scan any number of receive addresses.
               </p>
             </Card>
           </Link>
 
           <a
-            href="https://litecoinspace.org"
+            href="https://blockchair.com/dogecoin"
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -61,11 +60,11 @@ function Home() {
                 Explorer
               </div>
               <div className="mt-3 text-xl font-semibold">
-                litecoinspace.org
+                blockchair.com/dogecoin
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
-                Balances and transaction counts on this site come from the
-                public litecoinspace.org API.
+                Address links open on Blockchair. Live balances on this site
+                come from the public Trezor blockbook API.
               </p>
             </Card>
           </a>
@@ -77,7 +76,7 @@ function Home() {
           </div>
           <p className="mt-2 text-muted-foreground">
             This tool does not sign, send, or store keys. To move funds, use
-            Ledger Live or another Litecoin wallet. To verify an address on
+            Ledger Live or another Dogecoin wallet. To verify an address on
             device, use the Verify button next to any derived address.
           </p>
         </div>

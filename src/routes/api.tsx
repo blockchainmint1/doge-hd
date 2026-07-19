@@ -3,16 +3,16 @@ import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/api")({
   head: () => ({
     meta: [
-      { title: "API — LTC Ledger Reader" },
+      { title: "API — DOGE Ledger Reader" },
       {
         name: "description",
         content:
-          "There is no hosted API. LTC Ledger Reader is a browser-only client that talks to a Ledger device over WebHID and to litecoinspace.org for balances.",
+          "There is no hosted API. DOGE Ledger Reader is a browser-only client that talks to a Ledger device over WebHID and to a public Trezor blockbook for balances.",
       },
-      { property: "og:title", content: "API — LTC Ledger Reader" },
+      { property: "og:title", content: "API — DOGE Ledger Reader" },
       {
         property: "og:description",
-        content: "Browser-only client. Ledger over WebHID, balances from litecoinspace.org.",
+        content: "Browser-only client. Ledger over WebHID, balances from Trezor blockbook.",
       },
     ],
   }),
@@ -33,7 +33,7 @@ function ApiPage() {
             There is no backend API.
           </div>
           <p>
-            LTC Ledger Reader is a fully client-side application. No server
+            DOGE Ledger Reader is a fully client-side application. No server
             holds accounts, addresses, or keys. Your browser talks directly to
             two things:
           </p>
@@ -41,19 +41,19 @@ function ApiPage() {
             <li>
               <span className="font-mono text-foreground">navigator.hid</span> —
               WebHID access to a Ledger device, to read the public key and
-              address for a derivation path via the Litecoin app.
+              address for a derivation path via the Dogecoin app.
             </li>
             <li>
               <a
-                href="https://litecoinspace.org/docs/api"
+                href="https://doge1.trezor.io/api/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-mono text-foreground underline-offset-4 hover:underline"
               >
-                litecoinspace.org
+                doge1.trezor.io
               </a>{" "}
-              — the public REST API used for address balances and transaction
-              counts.
+              — the public Trezor blockbook REST API used for address balances
+              and transaction counts.
             </li>
           </ul>
 
@@ -62,13 +62,12 @@ function ApiPage() {
               Derivation paths
             </h2>
             <ul className="space-y-1 font-mono text-xs">
-              <li>Native SegWit: m/84'/2'/{`{account}`}'/0/{`{index}`}</li>
-              <li>Wrapped SegWit: m/49'/2'/{`{account}`}'/0/{`{index}`}</li>
-              <li>Legacy: m/44'/2'/{`{account}`}'/0/{`{index}`}</li>
+              <li>Legacy P2PKH: m/44'/3'/{`{account}`}'/0/{`{index}`}</li>
             </ul>
             <p className="mt-2">
-              Litecoin's SLIP-0044 coin type is <span className="font-mono text-foreground">2</span>.
-              These are the same paths Ledger Live uses.
+              Dogecoin's SLIP-0044 coin type is <span className="font-mono text-foreground">3</span>.
+              The Ledger Dogecoin app only signs legacy P2PKH — the same path
+              Ledger Live uses.
             </p>
           </div>
 

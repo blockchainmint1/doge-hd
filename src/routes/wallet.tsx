@@ -4,47 +4,38 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
 import { ExternalLink, ShieldCheck, Loader2 } from "lucide-react";
 
 import {
-  getLtcAddresses,
-  verifyLtcAddress,
-  deriveLtcAddresses,
-  type LtcAccountType,
-  type LtcAddress,
-} from "@/lib/ltc/ledger-btc";
+  getDogeAddresses,
+  verifyDogeAddress,
+  deriveDogeAddresses,
+  type DogeAddress,
+} from "@/lib/doge/ledger-btc";
 
-import { getAddressStats, formatLtc, explorerUrl, type AddrStats } from "@/lib/ltc/explorer";
+import { getAddressStats, formatDoge, explorerUrl, type AddrStats } from "@/lib/doge/explorer";
 
 export const Route = createFileRoute("/wallet")({
   head: () => ({
     meta: [
-      { title: "Wallet — LTC Ledger Reader" },
+      { title: "Wallet — DOGE Ledger Reader" },
       {
         name: "description",
         content:
-          "Connect a Ledger with the Litecoin app open. Derive receive addresses across native SegWit, wrapped SegWit, and legacy accounts, and see live balances.",
+          "Connect a Ledger with the Dogecoin app open. Derive receive addresses across accounts and see live DOGE balances.",
       },
-      { property: "og:title", content: "Wallet — LTC Ledger Reader" },
-      { property: "og:description", content: "Read Litecoin balances from a Ledger device." },
+      { property: "og:title", content: "Wallet — DOGE Ledger Reader" },
+      { property: "og:description", content: "Read Dogecoin balances from a Ledger device." },
     ],
   }),
   component: WalletPage,
 });
 
-type Row = LtcAddress & { stats?: AddrStats; loading?: boolean; error?: string };
-
-const ACCOUNT_LABELS: Record<LtcAccountType, string> = {
-  bech32: "Native SegWit (BIP84 · ltc1…)",
-  p2sh: "Wrapped SegWit (BIP49 · M…)",
-  legacy: "Legacy (BIP44 · L…)",
-};
+type Row = DogeAddress & { stats?: AddrStats; loading?: boolean; error?: string };
 
 function WalletPage() {
-  const [accountType, setAccountType] = useState<LtcAccountType>("bech32");
   const [count, setCount] = useState(5);
   const [accountIndex, setAccountIndex] = useState(0);
   const [connecting, setConnecting] = useState(false);
@@ -52,7 +43,6 @@ function WalletPage() {
   const [verifying, setVerifying] = useState<string | null>(null);
   const [deepScanning, setDeepScanning] = useState(false);
   const [deepProgress, setDeepProgress] = useState<string>("");
-
 
   const totalConfirmed = useMemo(
     () => rows.reduce((s, r) => s + (r.stats?.confirmed ?? 0), 0),
@@ -67,11 +57,10 @@ function WalletPage() {
     setConnecting(true);
     setRows([]);
     try {
-      toast.info("Requesting Ledger — open the Litecoin app on your device");
-      const addrs = await getLtcAddresses(accountType, count, accountIndex, 0);
+      toast.info("Requesting Ledger — open the Dogecoin app on your device");
+      const addrs = await getDogeAddresses(count, accountIndex, 0);
       const initial: Row[] = addrs.map((a) => ({ ...a, loading: true }));
       setRows(initial);
-      // fetch balances in parallel
       await Promise.all(
         addrs.map(async (a, i) => {
           try {
@@ -99,7 +88,7 @@ function WalletPage() {
       const msg = e instanceof Error ? e.message : String(e);
       toast.error(`Ledger read failed: ${msg}`);
       // eslint-disable-next-line no-console
-      console.error("[ltc-ledger]", e);
+      console.error("[doge-ledger]", e);
     } finally {
       setConnecting(false);
     }
@@ -110,57 +99,42 @@ function WalletPage() {
     setRows([]);
     setDeepProgress("Opening Ledger…");
     const GAP_LIMIT = 20;
-    const MAX_ACCOUNTS = 5; // account indices 0..4
-    const types: LtcAccountType[] = ["bech32", "p2sh", "legacy"];
+    const MAX_ACCOUNTS = 5;
     const found: Row[] = [];
     try {
-      toast.info("Deep scan — open the Litecoin app on your device");
-      // Build discovery plan: for each type × accountIndex × chain, walk
-      // indices until GAP_LIMIT consecutive unused addresses are seen.
-      // We can't precompute all jobs (each depends on previous results),
-      // so we drive the derive callback with runtime bookkeeping.
-      type Bucket = { type: LtcAccountType; account: number; chain: 0 | 1; lastUsed: number; nextIndex: number; done: boolean };
+      toast.info("Deep scan — open the Dogecoin app on your device");
+      type Bucket = { account: number; chain: 0 | 1; lastUsed: number; nextIndex: number; done: boolean };
       const buckets: Bucket[] = [];
-      for (const t of types) {
-        for (let a = 0; a < MAX_ACCOUNTS; a++) {
-          buckets.push({ type: t, account: a, chain: 0, lastUsed: -1, nextIndex: 0, done: false });
-          buckets.push({ type: t, account: a, chain: 1, lastUsed: -1, nextIndex: 0, done: false });
-        }
+      for (let a = 0; a < MAX_ACCOUNTS; a++) {
+        buckets.push({ account: a, chain: 0, lastUsed: -1, nextIndex: 0, done: false });
+        buckets.push({ account: a, chain: 1, lastUsed: -1, nextIndex: 0, done: false });
       }
-      // Ledger Live lets users create account N without first using account
-      // N-1, so we scan every account index up to MAX_ACCOUNTS regardless of
-      // whether the previous one has activity.
 
-      // Collect the next batch of jobs (one per active bucket).
-      const buildBatch = (): Array<{ accountType: LtcAccountType; accountIndex: number; chain: 0 | 1; index: number }> => {
-        const jobs: Array<{ accountType: LtcAccountType; accountIndex: number; chain: 0 | 1; index: number }> = [];
+      const buildBatch = (): Array<{ accountIndex: number; chain: 0 | 1; index: number }> => {
+        const jobs: Array<{ accountIndex: number; chain: 0 | 1; index: number }> = [];
         for (const b of buckets) {
           if (b.done) continue;
-          jobs.push({ accountType: b.type, accountIndex: b.account, chain: b.chain, index: b.nextIndex });
+          jobs.push({ accountIndex: b.account, chain: b.chain, index: b.nextIndex });
         }
         return jobs;
       };
 
-
-      // Iterative rounds — each round derives one address per active bucket,
-      // then updates bucket state from explorer stats and rebuilds the next round.
       // eslint-disable-next-line no-constant-condition
       while (true) {
         const jobs = buildBatch();
         if (jobs.length === 0) break;
 
         setDeepProgress(`Deriving ${jobs.length} address${jobs.length === 1 ? "" : "es"}…`);
-        const roundResults: Array<{ job: typeof jobs[number]; addr: LtcAddress }> = [];
-        await deriveLtcAddresses(jobs, (job, addr) => {
+        const roundResults: Array<{ job: typeof jobs[number]; addr: DogeAddress }> = [];
+        await deriveDogeAddresses(jobs, (job, addr) => {
           roundResults.push({ job, addr });
         });
 
-        // Look up stats for this round in parallel.
         setDeepProgress(`Checking balances for ${roundResults.length} address${roundResults.length === 1 ? "" : "es"}…`);
         await Promise.all(
           roundResults.map(async ({ job, addr }) => {
             const bucket = buckets.find(
-              (b) => b.type === job.accountType && b.account === job.accountIndex && b.chain === job.chain,
+              (b) => b.account === job.accountIndex && b.chain === job.chain,
             )!;
             try {
               const stats = await getAddressStats(addr.address);
@@ -170,7 +144,6 @@ function WalletPage() {
                 found.push({ ...addr, stats });
                 setRows((prev) => {
                   const next = [...prev, { ...addr, stats } as Row];
-                  // sort by path for stable display
                   next.sort((a, b) => a.path.localeCompare(b.path));
                   return next;
                 });
@@ -179,12 +152,7 @@ function WalletPage() {
               if (job.index - bucket.lastUsed >= GAP_LIMIT) {
                 bucket.done = true;
               }
-              // Track whether the account has any activity (any address used).
-              // (No longer used to skip accounts, kept for potential future use.)
-
             } catch (e) {
-              // On explorer error, retry next round by not advancing.
-              // But avoid tight loops — mark it done to prevent lockup.
               bucket.done = true;
               // eslint-disable-next-line no-console
               console.warn("[deep-scan]", addr.address, e);
@@ -199,20 +167,18 @@ function WalletPage() {
       const msg = e instanceof Error ? e.message : String(e);
       toast.error(`Deep scan failed: ${msg}`);
       // eslint-disable-next-line no-console
-      console.error("[ltc-ledger] deep scan", e);
+      console.error("[doge-ledger] deep scan", e);
     } finally {
       setDeepScanning(false);
       setDeepProgress("");
     }
   }
 
-
-
   async function verify(row: Row, index: number) {
     setVerifying(row.address);
     try {
       toast.info("Confirm the address on your Ledger…");
-      const shown = await verifyLtcAddress(accountType, index, accountIndex, 0);
+      const shown = await verifyDogeAddress(index, accountIndex, 0);
       if (shown === row.address) {
         toast.success("Address matches");
       } else {
@@ -230,25 +196,15 @@ function WalletPage() {
       <Toaster />
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
         <h1 className="font-mono text-2xl font-bold tracking-tight sm:text-4xl">
-          Ledger · Litecoin
+          Ledger · Dogecoin
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Open the Litecoin app on your device, then click Connect.
+          Open the Dogecoin app on your device, then click Connect.
         </p>
 
         <Card className="mt-8 p-4 sm:p-6">
-          <Tabs
-            value={accountType}
-            onValueChange={(v) => setAccountType(v as LtcAccountType)}
-          >
-            <TabsList className="grid w-full grid-cols-3">
-              <TabsTrigger value="bech32">Native SegWit</TabsTrigger>
-              <TabsTrigger value="p2sh">Wrapped SegWit</TabsTrigger>
-              <TabsTrigger value="legacy">Legacy</TabsTrigger>
-            </TabsList>
-          </Tabs>
-          <p className="mt-3 font-mono text-xs uppercase tracking-widest text-muted-foreground">
-            {ACCOUNT_LABELS[accountType]}
+          <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
+            Legacy (BIP44 · addresses start with D…)
           </p>
 
           <div className="mt-6 grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
@@ -312,17 +268,14 @@ function WalletPage() {
               )}
             </Button>
             <p className="text-xs text-muted-foreground">
-              Walks BIP84 / BIP49 / BIP44 across accounts 0–4, both receive &
-              change chains, with a gap limit of 20. This is how Ledger Live
-              discovers your full balance.
+              Walks BIP44 across accounts 0–4, both receive & change chains, with
+              a gap limit of 20. This is how Ledger Live discovers your full balance.
             </p>
             {deepProgress && (
               <p className="w-full font-mono text-xs text-muted-foreground">{deepProgress}</p>
             )}
           </div>
         </Card>
-
-
 
         {rows.length > 0 && (
           <Card className="mt-6 p-4 sm:p-6">
@@ -331,11 +284,11 @@ function WalletPage() {
                 Balances
               </div>
               <div className="font-mono text-sm">
-                <span className="text-foreground">{formatLtc(totalConfirmed)}</span>
-                <span className="text-muted-foreground"> LTC</span>
+                <span className="text-foreground">{formatDoge(totalConfirmed)}</span>
+                <span className="text-muted-foreground"> DOGE</span>
                 {totalUnconfirmed !== 0 && (
                   <span className="ml-2 text-xs text-muted-foreground">
-                    ({formatLtc(totalUnconfirmed)} pending)
+                    ({formatDoge(totalUnconfirmed)} pending)
                   </span>
                 )}
               </div>
@@ -357,12 +310,12 @@ function WalletPage() {
                       ) : r.stats ? (
                         <>
                           <span className="text-foreground">
-                            {formatLtc(r.stats.confirmed)}
+                            {formatDoge(r.stats.confirmed)}
                           </span>
-                          <span className="text-muted-foreground"> LTC</span>
+                          <span className="text-muted-foreground"> DOGE</span>
                           {r.stats.unconfirmed !== 0 && (
                             <span className="ml-2 text-xs text-muted-foreground">
-                              ({formatLtc(r.stats.unconfirmed)} pending)
+                              ({formatDoge(r.stats.unconfirmed)} pending)
                             </span>
                           )}
                           <span className="ml-2 text-xs text-muted-foreground">
@@ -411,9 +364,9 @@ function WalletPage() {
         <div className="mt-8 rounded border border-border/70 bg-muted/20 p-4 text-xs text-muted-foreground">
           <p>
             Requires desktop Chrome, Edge, Brave, or Opera over HTTPS. Install
-            the Litecoin app on your Ledger via Ledger Live and open it before
-            clicking Connect. Balances come from the public litecoinspace.org
-            API.
+            the Dogecoin app on your Ledger via Ledger Live and open it before
+            clicking Connect. Balances come from the public Trezor blockbook
+            API (doge1.trezor.io).
           </p>
         </div>
       </main>
