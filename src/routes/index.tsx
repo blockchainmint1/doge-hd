@@ -10,11 +10,11 @@ export const Route = createFileRoute("/")({
         content:
           "Read-only Litecoin wallet. Plug in a Ledger, open the Litecoin app, and see your balances across native SegWit, wrapped SegWit, and legacy accounts.",
       },
-      { property: "og:title", content: "LTC Ledger Reader" },
+      { property: "og:title", content: "LTC Ledger Reader — Read your Litecoin from a Ledger" },
       {
         property: "og:description",
         content:
-          "Read-only Litecoin wallet. Balances direct from a Ledger device.",
+          "Read-only Litecoin wallet. Plug in a Ledger, open the Litecoin app, and see your balances across native SegWit, wrapped SegWit, and legacy accounts.",
       },
     ],
   }),
