@@ -78,9 +78,11 @@ function TermsPage() {
               Third-party networks
             </h2>
             <p>
-              The Software broadcasts transactions to public blockchains (Ethereum, BNB Smart Chain, Base)
-              via public RPC providers. We do not operate those networks or providers and are not
-              responsible for outages, censorship, reorganizations, or fees.
+              The Software reads balances from public block explorers (Trezor
+              blockbook) and reads public keys from a connected Ledger device.
+              We do not operate the Dogecoin network, the explorer, or the
+              Ledger device, and are not responsible for outages, censorship,
+              reorganizations, or fees.
             </p>
           </div>
 
