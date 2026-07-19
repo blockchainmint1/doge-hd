@@ -74,6 +74,7 @@ export async function getLtcAddresses(
     return out;
   } finally {
     try { await (transport as { close: () => Promise<void> }).close(); } catch { /* noop */ }
+    cachedTransport = null;
   }
 }
 
