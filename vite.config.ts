@@ -59,15 +59,18 @@ export default defineConfig({
     plugins: [
       forceBrowserNodePolyfills(),
       nodePolyfills({
-        include: ["buffer", "events"],
+        include: ["buffer", "events", "process"],
         globals: {
           Buffer: true,
           global: true,
-          process: false,
+          process: true,
         },
         protocolImports: true,
       }),
     ],
+    define: {
+      "process.env": "{}",
+    },
     optimizeDeps: {
       include: ["buffer", "events", "vite-plugin-node-polyfills/shims/buffer"],
     },
