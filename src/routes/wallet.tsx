@@ -12,9 +12,11 @@ import { ExternalLink, ShieldCheck, Loader2 } from "lucide-react";
 import {
   getLtcAddresses,
   verifyLtcAddress,
+  deriveLtcAddresses,
   type LtcAccountType,
   type LtcAddress,
 } from "@/lib/ltc/ledger-btc";
+
 import { getAddressStats, formatLtc, explorerUrl, type AddrStats } from "@/lib/ltc/explorer";
 
 export const Route = createFileRoute("/wallet")({
