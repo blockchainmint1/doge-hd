@@ -16,6 +16,8 @@ import {
 } from "@/lib/doge/ledger-btc";
 
 import { getAddressStats, formatDoge, explorerUrl, type AddrStats } from "@/lib/doge/explorer";
+import { SendPanel } from "@/components/doge/send-panel";
+
 
 export const Route = createFileRoute("/wallet")({
   head: () => ({
@@ -361,14 +363,25 @@ function WalletPage() {
           </Card>
         )}
 
+        <SendPanel
+          sources={rows
+            .filter((r) => (r.stats?.confirmed ?? 0) > 0)
+            .map((r) => ({
+              address: r.address,
+              path: r.path,
+              confirmed: r.stats!.confirmed,
+            }))}
+        />
+
         <div className="mt-8 rounded border border-border/70 bg-muted/20 p-4 text-xs text-muted-foreground">
           <p>
             Requires desktop Chrome, Edge, Brave, or Opera over HTTPS. Install
             the Dogecoin app on your Ledger via Ledger Live and open it before
-            clicking Connect. Balances come from the public Trezor blockbook
-            API (doge1.trezor.io).
+            clicking Connect. Balances, UTXOs and broadcast go through the public
+            Blockchair API.
           </p>
         </div>
+
       </main>
     </div>
   );

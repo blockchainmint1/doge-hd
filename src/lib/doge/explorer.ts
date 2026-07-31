@@ -44,3 +44,69 @@ export function formatDoge(koinu: number): string {
 export function explorerUrl(address: string): string {
   return `https://blockchair.com/dogecoin/address/${address}`;
 }
+
+// ---------------------------------------------------------------------------
+// Spending support: UTXOs, raw parent transactions, and broadcast.
+// ---------------------------------------------------------------------------
+
+export type RawUtxo = {
+  txid: string;
+  vout: number;
+  value: number; // koinu
+  address: string;
+};
+
+/** Unspent outputs for a single address (newest 100). */
+export async function getUtxos(address: string): Promise<RawUtxo[]> {
+  const q = `recipient(${address}),is_spent(false)`;
+  const r = await fetch(
+    `${BASE}/outputs?q=${encodeURIComponent(q)}&limit=100&s=value(desc)`,
+  );
+  if (!r.ok) throw new Error(`UTXO lookup failed (${r.status})`);
+  const j = await r.json();
+  const rows: Array<{ transaction_hash: string; index: number; value: number }> =
+    j?.data ?? [];
+  return rows.map((o) => ({
+    txid: o.transaction_hash,
+    vout: Number(o.index),
+    value: Number(o.value),
+    address,
+  }));
+}
+
+const rawTxCache = new Map<string, string>();
+
+/** Full raw hex of a transaction — Ledger needs every parent tx in full. */
+export async function getRawTx(txid: string): Promise<string> {
+  const hit = rawTxCache.get(txid);
+  if (hit) return hit;
+  const r = await fetch(`${BASE}/raw/transaction/${txid}`);
+  if (!r.ok) throw new Error(`Raw tx lookup failed (${r.status})`);
+  const j = await r.json();
+  const hex: string | undefined =
+    j?.data?.[txid]?.raw_transaction ?? j?.data?.[txid]?.decoded_raw_transaction?.hex;
+  if (!hex) throw new Error(`No raw hex for ${txid.slice(0, 12)}…`);
+  rawTxCache.set(txid, hex);
+  return hex;
+}
+
+/** Broadcast a signed transaction. Returns the txid. */
+export async function pushTx(hex: string): Promise<string> {
+  const r = await fetch(`${BASE}/push/transaction`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ data: hex }).toString(),
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok) {
+    const msg = j?.context?.error ?? j?.data?.error ?? `Broadcast failed (${r.status})`;
+    throw new Error(String(msg));
+  }
+  const txid: string | undefined = j?.data?.transaction_hash;
+  if (!txid) throw new Error("Broadcast returned no transaction id");
+  return txid;
+}
+
+export function txExplorerUrl(txid: string): string {
+  return `https://blockchair.com/dogecoin/transaction/${txid}`;
+}

@@ -1,0 +1,336 @@
+import { useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import { toast } from "sonner";
+import { ExternalLink, Loader2, Send } from "lucide-react";
+
+import { formatDoge, getUtxos, getRawTx, pushTx, txExplorerUrl } from "@/lib/doge/explorer";
+import { signDogeTransaction } from "@/lib/doge/ledger-btc";
+import {
+  DEFAULT_FEE_PER_KB,
+  addressToScriptHex,
+  dogeToKoinu,
+  isValidDogeAddress,
+  selectCoins,
+  serializeOutputs,
+  type Selection,
+  type Utxo,
+} from "@/lib/doge/tx";
+
+export type SendSource = {
+  address: string;
+  path: string; // m/44'/3'/a'/c/i
+  confirmed: number;
+};
+
+type Draft = Selection & {
+  outputScriptHex: string;
+  changeAddress?: string;
+};
+
+export function SendPanel({ sources }: { sources: SendSource[] }) {
+  const fundable = useMemo(
+    () => sources.filter((s) => s.confirmed > 0),
+    [sources],
+  );
+
+  const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [to, setTo] = useState("");
+  const [amount, setAmount] = useState("");
+  const [sendMax, setSendMax] = useState(false);
+  const [feeDoge, setFeeDoge] = useState("1");
+  const [building, setBuilding] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [txid, setTxid] = useState<string | null>(null);
+
+  const chosen = useMemo(() => {
+    const explicit = fundable.filter((s) => selected[s.address]);
+    return explicit.length > 0 ? explicit : fundable;
+  }, [fundable, selected]);
+
+  const chosenTotal = useMemo(
+    () => chosen.reduce((s, r) => s + r.confirmed, 0),
+    [chosen],
+  );
+
+  function feePerKb(): number {
+    const n = Number(feeDoge);
+    if (!Number.isFinite(n) || n <= 0) return DEFAULT_FEE_PER_KB;
+    return Math.round(n * 1e8);
+  }
+
+  async function build() {
+    setBuilding(true);
+    setDraft(null);
+    setTxid(null);
+    try {
+      if (!isValidDogeAddress(to)) throw new Error("Enter a valid Dogecoin address");
+      if (chosen.length === 0) throw new Error("No funded addresses selected");
+
+      const wanted = sendMax ? 0 : dogeToKoinu(amount);
+
+      const utxos: Utxo[] = [];
+      for (const s of chosen) {
+        const found = await getUtxos(s.address);
+        for (const u of found) {
+          utxos.push({ ...u, path: s.path });
+        }
+      }
+      if (utxos.length === 0) throw new Error("No spendable outputs found");
+
+      const sel = selectCoins(utxos, wanted, feePerKb(), sendMax);
+
+      // Change returns to the address that funded the largest input.
+      const changeSource = sel.inputs[0];
+      const outputs = [{ scriptHex: addressToScriptHex(to), value: sel.amount }];
+      if (sel.change > 0) {
+        outputs.push({
+          scriptHex: addressToScriptHex(changeSource.address),
+          value: sel.change,
+        });
+      }
+
+      setDraft({
+        ...sel,
+        outputScriptHex: serializeOutputs(outputs),
+        changeAddress: sel.change > 0 ? changeSource.address : undefined,
+      });
+      toast.success(`Draft ready · ${sel.inputs.length} input${sel.inputs.length === 1 ? "" : "s"}`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBuilding(false);
+    }
+  }
+
+  async function signAndSend() {
+    if (!draft) return;
+    setSending(true);
+    try {
+      toast.info("Fetching parent transactions…");
+      const inputs = [];
+      for (const u of draft.inputs) {
+        const rawTxHex = await getRawTx(u.txid);
+        inputs.push({ rawTxHex, vout: u.vout, path: u.path.replace(/^m\//, "") });
+      }
+
+      toast.info("Confirm each input on your Ledger…");
+      const changeUtxo = draft.inputs[0];
+      const signed = await signDogeTransaction({
+        inputs,
+        outputScriptHex: draft.outputScriptHex,
+        changePath: draft.change > 0 ? changeUtxo.path.replace(/^m\//, "") : undefined,
+      });
+
+      toast.info("Broadcasting…");
+      const id = await pushTx(signed);
+      setTxid(id);
+      setDraft(null);
+      toast.success("Transaction broadcast");
+    } catch (e) {
+      toast.error(`Send failed: ${e instanceof Error ? e.message : String(e)}`);
+      // eslint-disable-next-line no-console
+      console.error("[doge-send]", e);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  if (fundable.length === 0) {
+    return (
+      <Card className="mt-6 p-4 sm:p-6">
+        <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
+          Send
+        </p>
+        <p className="mt-3 text-sm text-muted-foreground">
+          Connect your Ledger or run a deep scan first — sending needs at least one
+          funded address.
+        </p>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="mt-6 p-4 sm:p-6">
+      <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
+        Send DOGE
+      </p>
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <Label htmlFor="to" className="font-mono text-xs uppercase tracking-widest">
+            Recipient address
+          </Label>
+          <Input
+            id="to"
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+            placeholder="D…"
+            className="mt-2 break-all font-mono"
+          />
+        </div>
+
+        <div>
+          <Label htmlFor="amt" className="font-mono text-xs uppercase tracking-widest">
+            Amount (DOGE)
+          </Label>
+          <Input
+            id="amt"
+            value={amount}
+            disabled={sendMax}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="0.00"
+            className="mt-2 font-mono"
+          />
+          <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+            <Checkbox
+              checked={sendMax}
+              onCheckedChange={(v) => setSendMax(v === true)}
+            />
+            Send everything (minus fee)
+          </label>
+        </div>
+
+        <div>
+          <Label htmlFor="fee" className="font-mono text-xs uppercase tracking-widest">
+            Fee (DOGE per kB)
+          </Label>
+          <Input
+            id="fee"
+            value={feeDoge}
+            onChange={(e) => setFeeDoge(e.target.value)}
+            className="mt-2 font-mono"
+          />
+          <p className="mt-2 text-xs text-muted-foreground">
+            1 DOGE/kB is the common wallet default.
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-6 border-t border-border/60 pt-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
+            Spend from
+          </p>
+          <p className="font-mono text-xs text-muted-foreground">
+            {formatDoge(chosenTotal)} DOGE selected
+          </p>
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Leave all unchecked to spend from every funded address.
+        </p>
+        <div className="mt-3 space-y-2">
+          {fundable.map((s) => (
+            <label
+              key={s.path}
+              className="flex items-start gap-3 rounded border border-border p-3"
+            >
+              <Checkbox
+                checked={!!selected[s.address]}
+                onCheckedChange={(v) =>
+                  setSelected((p) => ({ ...p, [s.address]: v === true }))
+                }
+                className="mt-0.5"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block font-mono text-xs text-muted-foreground">
+                  {s.path}
+                </span>
+                <span className="block break-all font-mono text-sm">{s.address}</span>
+              </span>
+              <span className="whitespace-nowrap font-mono text-sm">
+                {formatDoge(s.confirmed)}
+              </span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-6 flex flex-wrap gap-3">
+        <Button onClick={build} disabled={building || sending} className="font-mono">
+          {building ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Building…
+            </>
+          ) : (
+            <>Review transaction</>
+          )}
+        </Button>
+      </div>
+
+      {draft && (
+        <div className="mt-6 rounded border border-border bg-muted/20 p-4">
+          <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
+            Review
+          </p>
+          <dl className="mt-3 space-y-2 font-mono text-sm">
+            <div className="flex flex-wrap justify-between gap-2">
+              <dt className="text-muted-foreground">To</dt>
+              <dd className="break-all text-right">{to}</dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-muted-foreground">Amount</dt>
+              <dd>{formatDoge(draft.amount)} DOGE</dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-muted-foreground">Network fee</dt>
+              <dd>{formatDoge(draft.fee)} DOGE</dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-muted-foreground">Inputs</dt>
+              <dd>{draft.inputs.length}</dd>
+            </div>
+            {draft.changeAddress && (
+              <div className="flex flex-wrap justify-between gap-2">
+                <dt className="text-muted-foreground">
+                  Change ({formatDoge(draft.change)} DOGE)
+                </dt>
+                <dd className="break-all text-right">{draft.changeAddress}</dd>
+              </div>
+            )}
+          </dl>
+          <p className="mt-3 text-xs text-muted-foreground">
+            Your Ledger will ask you to confirm the amount and recipient. Each input
+            is signed separately, so a multi-input send takes several confirmations.
+          </p>
+          <Button
+            onClick={signAndSend}
+            disabled={sending}
+            className="mt-4 font-mono"
+          >
+            {sending ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Signing…
+              </>
+            ) : (
+              <>
+                <Send className="mr-2 h-4 w-4" /> Sign on Ledger &amp; broadcast
+              </>
+            )}
+          </Button>
+        </div>
+      )}
+
+      {txid && (
+        <div className="mt-6 rounded border border-border p-4">
+          <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
+            Broadcast
+          </p>
+          <p className="mt-2 break-all font-mono text-sm">{txid}</p>
+          <a
+            href={txExplorerUrl(txid)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-3 inline-flex items-center rounded-md border border-input bg-background px-2.5 py-1 font-mono text-xs transition-colors hover:bg-accent"
+          >
+            <ExternalLink className="mr-1 h-3 w-3" /> View on explorer
+          </a>
+        </div>
+      )}
+    </Card>
+  );
+}

@@ -45,15 +45,75 @@ async function connect() {
   const AppBtc = (AppBtcMod.default ?? (AppBtcMod as unknown as { AppBtc: unknown }).AppBtc) as new (opts: {
     transport: unknown;
     currency: string;
-  }) => {
-    getWalletPublicKey: (
-      path: string,
-      opts: { verify?: boolean; format?: "legacy" | "p2sh" | "bech32" },
-    ) => Promise<{ publicKey: string; bitcoinAddress: string; chainCode: string }>;
-  };
+  }) => LedgerBtcApp;
   const btc = new AppBtc({ transport, currency: "dogecoin" });
   return { transport, btc };
 }
+
+type SplitTx = unknown;
+
+type LedgerBtcApp = {
+  getWalletPublicKey: (
+    path: string,
+    opts: { verify?: boolean; format?: "legacy" | "p2sh" | "bech32" },
+  ) => Promise<{ publicKey: string; bitcoinAddress: string; chainCode: string }>;
+  splitTransaction: (
+    txHex: string,
+    isSegwitSupported?: boolean,
+    hasTimestamp?: boolean,
+    hasExtraData?: boolean,
+  ) => SplitTx;
+  createPaymentTransaction: (arg: {
+    inputs: Array<[SplitTx, number, string | null, number | null]>;
+    associatedKeysets: string[];
+    changePath?: string;
+    outputScriptHex: string;
+    lockTime?: number;
+    sigHashType?: number;
+    segwit?: boolean;
+    additionals?: string[];
+  }) => Promise<string>;
+};
+
+export type SignInput = {
+  /** Full raw hex of the transaction that created this UTXO. */
+  rawTxHex: string;
+  vout: number;
+  /** BIP32 path without the leading "m/", e.g. 44'/3'/0'/0/2 */
+  path: string;
+};
+
+/**
+ * Ask the Ledger to sign a legacy Dogecoin transaction.
+ * Returns the signed raw transaction hex, ready to broadcast.
+ */
+export async function signDogeTransaction(params: {
+  inputs: SignInput[];
+  /** Pre-serialized output section (see lib/doge/tx.ts serializeOutputs). */
+  outputScriptHex: string;
+  /** Path of the change output, without "m/". Omit when there is no change. */
+  changePath?: string;
+}): Promise<string> {
+  const { transport, btc } = await connect();
+  try {
+    const inputs = params.inputs.map(
+      (i) => [btc.splitTransaction(i.rawTxHex, false), i.vout, null, null] as [SplitTx, number, string | null, number | null],
+    );
+    return await btc.createPaymentTransaction({
+      inputs,
+      associatedKeysets: params.inputs.map((i) => i.path),
+      changePath: params.changePath,
+      outputScriptHex: params.outputScriptHex,
+      sigHashType: 1,
+      segwit: false,
+      additionals: [],
+    });
+  } finally {
+    try { await (transport as { close: () => Promise<void> }).close(); } catch { /* noop */ }
+    cachedTransport = null;
+  }
+}
+
 
 export async function getDogeAddresses(
   count: number,
