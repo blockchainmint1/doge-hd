@@ -2,7 +2,7 @@
 // No signing here — the Ledger device does that.
 
 import { base58 } from "@scure/base";
-import { sha256 } from "@noble/hashes/sha2";
+import { sha256 } from "@noble/hashes/sha2.js";
 
 export const DUST_KOINU = 1_000_000; // 0.01 DOGE
 export const DEFAULT_FEE_PER_KB = 100_000_000; // 1 DOGE / kB (koinu)
