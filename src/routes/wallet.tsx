@@ -16,6 +16,8 @@ import {
 } from "@/lib/doge/ledger-btc";
 
 import { getAddressStats, formatDoge, explorerUrl, type AddrStats } from "@/lib/doge/explorer";
+import { SendPanel } from "@/components/doge/send-panel";
+
 
 export const Route = createFileRoute("/wallet")({
   head: () => ({
