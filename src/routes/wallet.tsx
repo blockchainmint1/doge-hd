@@ -62,6 +62,7 @@ function WalletPage() {
   async function connect() {
     setConnecting(true);
     setRows([]);
+    setSeedRoot(null);
     try {
       toast.info("Requesting Ledger — open the Dogecoin app on your device");
       const addrs = await getDogeAddresses(count, accountIndex, 0);
@@ -103,6 +104,7 @@ function WalletPage() {
   async function deepScan() {
     setDeepScanning(true);
     setRows([]);
+    setSeedRoot(null);
     setDeepProgress("Opening Ledger…");
     const GAP_LIMIT = 20;
     const MAX_ACCOUNTS = 5;
@@ -367,7 +369,21 @@ function WalletPage() {
           </Card>
         )}
 
+        <SeedPanel
+          onReset={() => setRows([])}
+          onRoot={(r) => setSeedRoot(r)}
+          onFound={(addr, stats) =>
+            setRows((prev) => {
+              if (prev.some((p) => p.path === addr.path)) return prev;
+              const next = [...prev, { ...addr, stats } as Row];
+              next.sort((a, b) => a.path.localeCompare(b.path));
+              return next;
+            })
+          }
+        />
+
         <SendPanel
+          seedRoot={seedRoot}
           sources={rows
             .filter((r) => (r.stats?.confirmed ?? 0) > 0)
             .map((r) => ({
