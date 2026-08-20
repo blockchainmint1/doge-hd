@@ -24,6 +24,10 @@ import { wifForPath } from "@/lib/doge/seed";
 
 
 export const Route = createFileRoute("/wallet")({
+  validateSearch: (search) =>
+    z
+      .object({ mode: z.enum(["seed", "ledger"]).optional() })
+      .parse(search),
   head: () => ({
     meta: [
       { title: "Wallet — DOGE Ledger Reader" },
