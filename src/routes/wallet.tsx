@@ -69,6 +69,12 @@ function WalletPage() {
   const [deepProgress, setDeepProgress] = useState<string>("");
   const [seedRoot, setSeedRoot] = useState<HDKey | null>(null);
   const [wifs, setWifs] = useState<Record<string, string>>({});
+  const [price, setPrice] = useState<number | null>(null);
+
+  useEffect(() => {
+    void getDogePriceUsd().then(setPrice);
+  }, []);
+
 
   function revealWif(path: string) {
     setWifs((prev) => {
