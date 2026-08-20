@@ -7,8 +7,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { ExternalLink, Loader2, Send } from "lucide-react";
 
+import type { HDKey } from "@scure/bip32";
 import { formatDoge, getUtxos, getRawTx, pushTx, txExplorerUrl } from "@/lib/doge/explorer";
 import { signDogeTransaction } from "@/lib/doge/ledger-btc";
+import { signWithSeed } from "@/lib/doge/seed";
 import {
   DEFAULT_FEE_PER_KB,
   addressToScriptHex,
@@ -17,6 +19,7 @@ import {
   selectCoins,
   serializeOutputs,
   type Selection,
+  type TxOutput,
   type Utxo,
 } from "@/lib/doge/tx";
 
@@ -28,10 +31,17 @@ export type SendSource = {
 
 type Draft = Selection & {
   outputScriptHex: string;
+  outputs: TxOutput[];
   changeAddress?: string;
 };
 
-export function SendPanel({ sources }: { sources: SendSource[] }) {
+export function SendPanel({
+  sources,
+  seedRoot,
+}: {
+  sources: SendSource[];
+  seedRoot?: HDKey | null;
+}) {
   const fundable = useMemo(
     () => sources.filter((s) => s.confirmed > 0),
     [sources],
@@ -96,6 +106,7 @@ export function SendPanel({ sources }: { sources: SendSource[] }) {
 
       setDraft({
         ...sel,
+        outputs,
         outputScriptHex: serializeOutputs(outputs),
         changeAddress: sel.change > 0 ? changeSource.address : undefined,
       });
@@ -111,20 +122,32 @@ export function SendPanel({ sources }: { sources: SendSource[] }) {
     if (!draft) return;
     setSending(true);
     try {
-      toast.info("Fetching parent transactions…");
-      const inputs = [];
-      for (const u of draft.inputs) {
-        const rawTxHex = await getRawTx(u.txid);
-        inputs.push({ rawTxHex, vout: u.vout, path: u.path.replace(/^m\//, "") });
+      let signed: string;
+
+      if (seedRoot) {
+        toast.info("Signing locally with your seed…");
+        signed = signWithSeed({
+          root: seedRoot,
+          inputs: draft.inputs,
+          outputs: draft.outputs,
+        });
+      } else {
+        toast.info("Fetching parent transactions…");
+        const inputs = [];
+        for (const u of draft.inputs) {
+          const rawTxHex = await getRawTx(u.txid);
+          inputs.push({ rawTxHex, vout: u.vout, path: u.path.replace(/^m\//, "") });
+        }
+
+        toast.info("Confirm each input on your Ledger…");
+        const changeUtxo = draft.inputs[0];
+        signed = await signDogeTransaction({
+          inputs,
+          outputScriptHex: draft.outputScriptHex,
+          changePath: draft.change > 0 ? changeUtxo.path.replace(/^m\//, "") : undefined,
+        });
       }
 
-      toast.info("Confirm each input on your Ledger…");
-      const changeUtxo = draft.inputs[0];
-      const signed = await signDogeTransaction({
-        inputs,
-        outputScriptHex: draft.outputScriptHex,
-        changePath: draft.change > 0 ? changeUtxo.path.replace(/^m\//, "") : undefined,
-      });
 
       toast.info("Broadcasting…");
       const id = await pushTx(signed);
@@ -294,8 +317,9 @@ export function SendPanel({ sources }: { sources: SendSource[] }) {
             )}
           </dl>
           <p className="mt-3 text-xs text-muted-foreground">
-            Your Ledger will ask you to confirm the amount and recipient. Each input
-            is signed separately, so a multi-input send takes several confirmations.
+            {seedRoot
+              ? "Signed locally with the imported seed — no device confirmation needed."
+              : "Your Ledger will ask you to confirm the amount and recipient. Each input is signed separately, so a multi-input send takes several confirmations."}
           </p>
           <Button
             onClick={signAndSend}
@@ -308,7 +332,8 @@ export function SendPanel({ sources }: { sources: SendSource[] }) {
               </>
             ) : (
               <>
-                <Send className="mr-2 h-4 w-4" /> Sign on Ledger &amp; broadcast
+                <Send className="mr-2 h-4 w-4" />{" "}
+                {seedRoot ? "Sign with seed & broadcast" : "Sign on Ledger & broadcast"}
               </>
             )}
           </Button>
