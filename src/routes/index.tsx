@@ -34,11 +34,11 @@ function Home() {
           this page never asks for it.
         </p>
 
-        <div className="mt-12 grid gap-4 md:grid-cols-2">
+        <div className="mt-12 grid gap-4 md:grid-cols-3">
           <Link to="/wallet">
             <Card className="h-full cursor-pointer border-primary/40 p-6 transition-colors hover:border-primary">
               <div className="font-mono text-xs uppercase tracking-widest text-primary">
-                Connect
+                Hardware
               </div>
               <div className="mt-3 text-xl font-semibold">
                 Connect Ledger & read balances
@@ -46,6 +46,22 @@ function Home() {
               <p className="mt-2 text-sm text-muted-foreground">
                 WebHID over USB. Open the Dogecoin app on the device, click
                 Connect, then scan any number of receive addresses.
+              </p>
+            </Card>
+          </Link>
+
+          <Link to="/wallet" search={{ mode: "seed" } as any}>
+            <Card className="h-full cursor-pointer border-primary/40 p-6 transition-colors hover:border-primary">
+              <div className="font-mono text-xs uppercase tracking-widest text-primary">
+                Seed
+              </div>
+              <div className="mt-3 text-xl font-semibold">
+                Import a seed phrase
+              </div>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Type or paste a BIP39 mnemonic to derive Dogecoin addresses,
+                read balances, sign sends locally, and reveal WIF keys. Stays
+                in tab memory only — never saved.
               </p>
             </Card>
           </Link>
@@ -64,7 +80,7 @@ function Home() {
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
                 Address links open on Blockchair. Live balances on this site
-                come from the public Trezor blockbook API.
+                come from the public Blockchair API.
               </p>
             </Card>
           </a>
