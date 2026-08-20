@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { z } from "zod";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -23,6 +24,10 @@ import { wifForPath } from "@/lib/doge/seed";
 
 
 export const Route = createFileRoute("/wallet")({
+  validateSearch: (search) =>
+    z
+      .object({ mode: z.enum(["seed", "ledger"]).optional() })
+      .parse(search),
   head: () => ({
     meta: [
       { title: "Wallet — DOGE Ledger Reader" },
@@ -41,6 +46,17 @@ export const Route = createFileRoute("/wallet")({
 type Row = DogeAddress & { stats?: AddrStats; loading?: boolean; error?: string };
 
 function WalletPage() {
+  const { mode } = Route.useSearch();
+  const seedRef = useRef<HTMLDivElement | null>(null);
+  const ledgerRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (mode === "seed" && seedRef.current) {
+      seedRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else if (mode === "ledger" && ledgerRef.current) {
+      ledgerRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [mode]);
+
   const [count, setCount] = useState(5);
   const [accountIndex, setAccountIndex] = useState(0);
   const [connecting, setConnecting] = useState(false);
@@ -230,7 +246,7 @@ function WalletPage() {
           Open the Dogecoin app on your device, then click Connect.
         </p>
 
-        <Card className="mt-8 p-4 sm:p-6">
+        <Card ref={ledgerRef as any} className="mt-8 p-4 sm:p-6">
           <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
             Legacy (BIP44 · addresses start with D…)
           </p>
@@ -420,18 +436,20 @@ function WalletPage() {
           </Card>
         )}
 
-        <SeedPanel
-          onReset={() => { setRows([]); setWifs({}); }}
-          onRoot={(r) => setSeedRoot(r)}
-          onFound={(addr, stats) =>
-            setRows((prev) => {
-              if (prev.some((p) => p.path === addr.path)) return prev;
-              const next = [...prev, { ...addr, stats } as Row];
-              next.sort((a, b) => a.path.localeCompare(b.path));
-              return next;
-            })
-          }
-        />
+        <div ref={seedRef}>
+          <SeedPanel
+            onReset={() => { setRows([]); setWifs({}); }}
+            onRoot={(r) => setSeedRoot(r)}
+            onFound={(addr, stats) =>
+              setRows((prev) => {
+                if (prev.some((p) => p.path === addr.path)) return prev;
+                const next = [...prev, { ...addr, stats } as Row];
+                next.sort((a, b) => a.path.localeCompare(b.path));
+                return next;
+              })
+            }
+          />
+        </div>
 
         <SendPanel
           seedRoot={seedRoot}
