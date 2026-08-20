@@ -354,6 +354,17 @@ function WalletPage() {
                         </>
                       )}
                     </Button>
+                    {seedRoot && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => revealWif(r.path)}
+                        className="font-mono text-xs"
+                      >
+                        <KeyRound className="mr-1 h-3 w-3" />
+                        {wifs[r.path] ? "Hide WIF" : "Reveal WIF"}
+                      </Button>
+                    )}
                     <a
                       href={explorerUrl(r.address)}
                       target="_blank"
@@ -363,8 +374,28 @@ function WalletPage() {
                       <ExternalLink className="mr-1 h-3 w-3" /> Explorer
                     </a>
                   </div>
+                  {wifs[r.path] && (
+                    <div className="mt-3 rounded border border-destructive/40 bg-destructive/5 p-3">
+                      <div className="font-mono text-[10px] uppercase tracking-widest text-destructive">
+                        Private key (WIF) — never share
+                      </div>
+                      <div className="mt-1 break-all font-mono text-sm">{wifs[r.path]}</div>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="mt-2 font-mono text-xs"
+                        onClick={() => {
+                          navigator.clipboard.writeText(wifs[r.path]!);
+                          toast.success("WIF copied");
+                        }}
+                      >
+                        Copy WIF
+                      </Button>
+                    </div>
+                  )}
                 </div>
               ))}
+
             </div>
           </Card>
         )}
