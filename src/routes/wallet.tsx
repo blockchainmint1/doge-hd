@@ -17,6 +17,8 @@ import {
 
 import { getAddressStats, formatDoge, explorerUrl, type AddrStats } from "@/lib/doge/explorer";
 import { SendPanel } from "@/components/doge/send-panel";
+import { SeedPanel } from "@/components/doge/seed-panel";
+import type { HDKey } from "@scure/bip32";
 
 
 export const Route = createFileRoute("/wallet")({
