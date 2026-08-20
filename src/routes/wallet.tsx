@@ -46,6 +46,17 @@ export const Route = createFileRoute("/wallet")({
 type Row = DogeAddress & { stats?: AddrStats; loading?: boolean; error?: string };
 
 function WalletPage() {
+  const { mode } = Route.useSearch();
+  const seedRef = useRef<HTMLDivElement | null>(null);
+  const ledgerRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (mode === "seed" && seedRef.current) {
+      seedRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else if (mode === "ledger" && ledgerRef.current) {
+      ledgerRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [mode]);
+
   const [count, setCount] = useState(5);
   const [accountIndex, setAccountIndex] = useState(0);
   const [connecting, setConnecting] = useState(false);
