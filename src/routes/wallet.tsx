@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
-import { ExternalLink, ShieldCheck, Loader2 } from "lucide-react";
+import { ExternalLink, ShieldCheck, Loader2, KeyRound } from "lucide-react";
 
 import {
   getDogeAddresses,
@@ -19,6 +19,7 @@ import { getAddressStats, formatDoge, explorerUrl, type AddrStats } from "@/lib/
 import { SendPanel } from "@/components/doge/send-panel";
 import { SeedPanel } from "@/components/doge/seed-panel";
 import type { HDKey } from "@scure/bip32";
+import { wifForPath } from "@/lib/doge/seed";
 
 
 export const Route = createFileRoute("/wallet")({
