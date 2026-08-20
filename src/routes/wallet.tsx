@@ -48,6 +48,25 @@ function WalletPage() {
   const [deepScanning, setDeepScanning] = useState(false);
   const [deepProgress, setDeepProgress] = useState<string>("");
   const [seedRoot, setSeedRoot] = useState<HDKey | null>(null);
+  const [wifs, setWifs] = useState<Record<string, string>>({});
+
+  function revealWif(path: string) {
+    setWifs((prev) => {
+      if (prev[path]) {
+        const next = { ...prev };
+        delete next[path];
+        return next;
+      }
+      if (!seedRoot) return prev;
+      try {
+        return { ...prev, [path]: wifForPath(seedRoot, path).wif };
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : String(e));
+        return prev;
+      }
+    });
+  }
+
 
 
   const totalConfirmed = useMemo(
