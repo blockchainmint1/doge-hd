@@ -16,9 +16,12 @@ import {
   type DogeAddress,
 } from "@/lib/doge/ledger-btc";
 
-import { getAddressStats, formatDoge, explorerUrl, type AddrStats } from "@/lib/doge/explorer";
+import { getAddressStats, formatDoge, explorerUrl, getDogePriceUsd, type AddrStats } from "@/lib/doge/explorer";
 import { SendPanel } from "@/components/doge/send-panel";
 import { SeedPanel } from "@/components/doge/seed-panel";
+import { ReceivePanel } from "@/components/doge/receive-panel";
+import { HistoryPanel } from "@/components/doge/history-panel";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { HDKey } from "@scure/bip32";
 import { wifForPath } from "@/lib/doge/seed";
 
