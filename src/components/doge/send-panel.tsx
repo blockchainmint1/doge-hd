@@ -317,8 +317,9 @@ export function SendPanel({
             )}
           </dl>
           <p className="mt-3 text-xs text-muted-foreground">
-            Your Ledger will ask you to confirm the amount and recipient. Each input
-            is signed separately, so a multi-input send takes several confirmations.
+            {seedRoot
+              ? "Signed locally with the imported seed — no device confirmation needed."
+              : "Your Ledger will ask you to confirm the amount and recipient. Each input is signed separately, so a multi-input send takes several confirmations."}
           </p>
           <Button
             onClick={signAndSend}
@@ -331,7 +332,8 @@ export function SendPanel({
               </>
             ) : (
               <>
-                <Send className="mr-2 h-4 w-4" /> Sign on Ledger &amp; broadcast
+                <Send className="mr-2 h-4 w-4" />{" "}
+                {seedRoot ? "Sign with seed & broadcast" : "Sign on Ledger & broadcast"}
               </>
             )}
           </Button>
