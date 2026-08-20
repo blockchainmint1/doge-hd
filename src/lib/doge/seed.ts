@@ -202,3 +202,35 @@ export function signWithSeed(params: {
   tx += outputSection + u32le(lockTime);
   return tx;
 }
+
+// ---------------------------------------------------------------------------
+// WIF export
+// ---------------------------------------------------------------------------
+
+const WIF_VERSION = 0x9e; // Dogecoin mainnet private key prefix ("Q..."/"6...")
+
+/** Encode a 32-byte private key as a Dogecoin WIF string. */
+export function privateKeyToWif(priv: Uint8Array, compressed = true): string {
+  const payload = new Uint8Array(1 + 32 + (compressed ? 1 : 0));
+  payload[0] = WIF_VERSION;
+  payload.set(priv, 1);
+  if (compressed) payload[33] = 0x01;
+  return b58check(payload);
+}
+
+/** Derive the WIF (and matching address) for a BIP44 path from the seed root. */
+export function wifForPath(
+  root: HDKey,
+  path: string,
+  compressed = true,
+): { path: string; address: string; wif: string } {
+  const node = derivePath(root, path);
+  if (!node.privateKey || !node.publicKey) {
+    throw new Error(`No private key available for ${path}`);
+  }
+  return {
+    path,
+    address: pubkeyToAddress(node.publicKey),
+    wif: privateKeyToWif(node.privateKey, compressed),
+  };
+}

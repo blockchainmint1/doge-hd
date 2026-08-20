@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
-import { ExternalLink, ShieldCheck, Loader2 } from "lucide-react";
+import { ExternalLink, ShieldCheck, Loader2, KeyRound } from "lucide-react";
 
 import {
   getDogeAddresses,
@@ -19,6 +19,7 @@ import { getAddressStats, formatDoge, explorerUrl, type AddrStats } from "@/lib/
 import { SendPanel } from "@/components/doge/send-panel";
 import { SeedPanel } from "@/components/doge/seed-panel";
 import type { HDKey } from "@scure/bip32";
+import { wifForPath } from "@/lib/doge/seed";
 
 
 export const Route = createFileRoute("/wallet")({
@@ -48,6 +49,25 @@ function WalletPage() {
   const [deepScanning, setDeepScanning] = useState(false);
   const [deepProgress, setDeepProgress] = useState<string>("");
   const [seedRoot, setSeedRoot] = useState<HDKey | null>(null);
+  const [wifs, setWifs] = useState<Record<string, string>>({});
+
+  function revealWif(path: string) {
+    setWifs((prev) => {
+      if (prev[path]) {
+        const next = { ...prev };
+        delete next[path];
+        return next;
+      }
+      if (!seedRoot) return prev;
+      try {
+        return { ...prev, [path]: wifForPath(seedRoot, path).wif };
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : String(e));
+        return prev;
+      }
+    });
+  }
+
 
 
   const totalConfirmed = useMemo(
@@ -354,6 +374,17 @@ function WalletPage() {
                         </>
                       )}
                     </Button>
+                    {seedRoot && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => revealWif(r.path)}
+                        className="font-mono text-xs"
+                      >
+                        <KeyRound className="mr-1 h-3 w-3" />
+                        {wifs[r.path] ? "Hide WIF" : "Reveal WIF"}
+                      </Button>
+                    )}
                     <a
                       href={explorerUrl(r.address)}
                       target="_blank"
@@ -363,14 +394,34 @@ function WalletPage() {
                       <ExternalLink className="mr-1 h-3 w-3" /> Explorer
                     </a>
                   </div>
+                  {wifs[r.path] && (
+                    <div className="mt-3 rounded border border-destructive/40 bg-destructive/5 p-3">
+                      <div className="font-mono text-[10px] uppercase tracking-widest text-destructive">
+                        Private key (WIF) — never share
+                      </div>
+                      <div className="mt-1 break-all font-mono text-sm">{wifs[r.path]}</div>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="mt-2 font-mono text-xs"
+                        onClick={() => {
+                          navigator.clipboard.writeText(wifs[r.path]!);
+                          toast.success("WIF copied");
+                        }}
+                      >
+                        Copy WIF
+                      </Button>
+                    </div>
+                  )}
                 </div>
               ))}
+
             </div>
           </Card>
         )}
 
         <SeedPanel
-          onReset={() => setRows([])}
+          onReset={() => { setRows([]); setWifs({}); }}
           onRoot={(r) => setSeedRoot(r)}
           onFound={(addr, stats) =>
             setRows((prev) => {
