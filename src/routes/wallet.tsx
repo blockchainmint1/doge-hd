@@ -436,6 +436,7 @@ function WalletPage() {
           </Card>
         )}
 
+        <div ref={seedRef}>
         <SeedPanel
           onReset={() => { setRows([]); setWifs({}); }}
           onRoot={(r) => setSeedRoot(r)}
