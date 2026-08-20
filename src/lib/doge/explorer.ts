@@ -110,3 +110,52 @@ export async function pushTx(hex: string): Promise<string> {
 export function txExplorerUrl(txid: string): string {
   return `https://blockchair.com/dogecoin/transaction/${txid}`;
 }
+
+// ---------------------------------------------------------------------------
+// History + price
+// ---------------------------------------------------------------------------
+
+export type AddrTx = {
+  hash: string;
+  time: string | null;
+  blockId: number | null;
+  balanceChange: number; // koinu, signed
+  address: string;
+};
+
+/** Recent transactions touching an address (newest first). */
+export async function getAddressTxs(address: string, limit = 15): Promise<AddrTx[]> {
+  const r = await fetch(
+    `${BASE}/dashboards/address/${encodeURIComponent(address)}?limit=${limit}&transaction_details=true`,
+  );
+  if (!r.ok) throw new Error(`Explorer error ${r.status}`);
+  const j = await r.json();
+  const txs: Array<{
+    hash?: string;
+    time?: string | null;
+    block_id?: number | null;
+    balance_change?: number;
+  }> = j?.data?.[address]?.transactions ?? [];
+  return txs
+    .filter((t) => typeof t === "object" && t?.hash)
+    .map((t) => ({
+      hash: String(t.hash),
+      time: t.time ?? null,
+      blockId: typeof t.block_id === "number" ? t.block_id : null,
+      balanceChange: Number(t.balance_change ?? 0),
+      address,
+    }));
+}
+
+/** Current DOGE price in USD (Blockchair publishes it on every response). */
+export async function getDogePriceUsd(): Promise<number | null> {
+  try {
+    const r = await fetch(`${BASE}/stats`);
+    if (!r.ok) return null;
+    const j = await r.json();
+    const p = j?.data?.market_price_usd ?? j?.context?.market_price_usd;
+    return typeof p === "number" ? p : null;
+  } catch {
+    return null;
+  }
+}
