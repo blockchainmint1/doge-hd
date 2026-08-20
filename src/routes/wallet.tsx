@@ -246,7 +246,7 @@ function WalletPage() {
           Open the Dogecoin app on your device, then click Connect.
         </p>
 
-        <Card className="mt-8 p-4 sm:p-6">
+        <Card ref={ledgerRef as any} className="mt-8 p-4 sm:p-6">
           <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
             Legacy (BIP44 · addresses start with D…)
           </p>
