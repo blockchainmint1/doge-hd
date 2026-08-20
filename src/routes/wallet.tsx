@@ -436,18 +436,20 @@ function WalletPage() {
           </Card>
         )}
 
-        <SeedPanel
-          onReset={() => { setRows([]); setWifs({}); }}
-          onRoot={(r) => setSeedRoot(r)}
-          onFound={(addr, stats) =>
-            setRows((prev) => {
-              if (prev.some((p) => p.path === addr.path)) return prev;
-              const next = [...prev, { ...addr, stats } as Row];
-              next.sort((a, b) => a.path.localeCompare(b.path));
-              return next;
-            })
-          }
-        />
+        <div ref={seedRef}>
+          <SeedPanel
+            onReset={() => { setRows([]); setWifs({}); }}
+            onRoot={(r) => setSeedRoot(r)}
+            onFound={(addr, stats) =>
+              setRows((prev) => {
+                if (prev.some((p) => p.path === addr.path)) return prev;
+                const next = [...prev, { ...addr, stats } as Row];
+                next.sort((a, b) => a.path.localeCompare(b.path));
+                return next;
+              })
+            }
+          />
+        </div>
 
         <SendPanel
           seedRoot={seedRoot}
