@@ -16,9 +16,12 @@ import {
   type DogeAddress,
 } from "@/lib/doge/ledger-btc";
 
-import { getAddressStats, formatDoge, explorerUrl, type AddrStats } from "@/lib/doge/explorer";
+import { getAddressStats, formatDoge, explorerUrl, getDogePriceUsd, type AddrStats } from "@/lib/doge/explorer";
 import { SendPanel } from "@/components/doge/send-panel";
 import { SeedPanel } from "@/components/doge/seed-panel";
+import { ReceivePanel } from "@/components/doge/receive-panel";
+import { HistoryPanel } from "@/components/doge/history-panel";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { HDKey } from "@scure/bip32";
 import { wifForPath } from "@/lib/doge/seed";
 
@@ -66,6 +69,12 @@ function WalletPage() {
   const [deepProgress, setDeepProgress] = useState<string>("");
   const [seedRoot, setSeedRoot] = useState<HDKey | null>(null);
   const [wifs, setWifs] = useState<Record<string, string>>({});
+  const [price, setPrice] = useState<number | null>(null);
+
+  useEffect(() => {
+    void getDogePriceUsd().then(setPrice);
+  }, []);
+
 
   function revealWif(path: string) {
     setWifs((prev) => {
@@ -321,8 +330,38 @@ function WalletPage() {
           </div>
         </Card>
 
-        {rows.length > 0 && (
-          <Card className="mt-6 p-4 sm:p-6">
+        <div ref={seedRef} className="mt-6">
+          <SeedPanel
+            onReset={() => { setRows([]); setWifs({}); }}
+            onRoot={(r) => setSeedRoot(r)}
+            onFound={(addr, stats) =>
+              setRows((prev) => {
+                if (prev.some((p) => p.path === addr.path)) return prev;
+                const next = [...prev, { ...addr, stats } as Row];
+                next.sort((a, b) => a.path.localeCompare(b.path));
+                return next;
+              })
+            }
+          />
+        </div>
+
+        <Tabs defaultValue="balances" className="mt-8">
+          <TabsList className="font-mono">
+            <TabsTrigger value="balances">Balances</TabsTrigger>
+            <TabsTrigger value="receive">Receive</TabsTrigger>
+            <TabsTrigger value="send">Send</TabsTrigger>
+            <TabsTrigger value="history">History</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="balances" className="mt-4">
+            {rows.length === 0 ? (
+              <Card className="p-4 sm:p-6">
+                <p className="text-sm text-muted-foreground">
+                  No addresses loaded yet. Connect a Ledger or import a seed phrase above.
+                </p>
+              </Card>
+            ) : (
+          <Card className="p-4 sm:p-6">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
                 Balances
@@ -330,6 +369,13 @@ function WalletPage() {
               <div className="font-mono text-sm">
                 <span className="text-foreground">{formatDoge(totalConfirmed)}</span>
                 <span className="text-muted-foreground"> DOGE</span>
+                {price !== null && (
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    ≈ ${((totalConfirmed / 1e8) * price).toLocaleString(undefined, {
+                      maximumFractionDigits: 2,
+                    })}
+                  </span>
+                )}
                 {totalUnconfirmed !== 0 && (
                   <span className="ml-2 text-xs text-muted-foreground">
                     ({formatDoge(totalUnconfirmed)} pending)
@@ -373,6 +419,17 @@ function WalletPage() {
                     {r.address}
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        navigator.clipboard.writeText(r.address);
+                        toast.success("Address copied");
+                      }}
+                      className="font-mono text-xs"
+                    >
+                      Copy
+                    </Button>
                     <Button
                       size="sm"
                       variant="outline"
@@ -434,33 +491,39 @@ function WalletPage() {
 
             </div>
           </Card>
-        )}
+            )}
+          </TabsContent>
 
-        <div ref={seedRef}>
-          <SeedPanel
-            onReset={() => { setRows([]); setWifs({}); }}
-            onRoot={(r) => setSeedRoot(r)}
-            onFound={(addr, stats) =>
-              setRows((prev) => {
-                if (prev.some((p) => p.path === addr.path)) return prev;
-                const next = [...prev, { ...addr, stats } as Row];
-                next.sort((a, b) => a.path.localeCompare(b.path));
-                return next;
-              })
-            }
-          />
-        </div>
+          <TabsContent value="receive" className="mt-4">
+            <ReceivePanel
+              addresses={rows.map((r) => ({
+                address: r.address,
+                path: r.path,
+                used: (r.stats?.txCount ?? 0) > 0,
+              }))}
+            />
+          </TabsContent>
 
-        <SendPanel
-          seedRoot={seedRoot}
-          sources={rows
-            .filter((r) => (r.stats?.confirmed ?? 0) > 0)
-            .map((r) => ({
-              address: r.address,
-              path: r.path,
-              confirmed: r.stats!.confirmed,
-            }))}
-        />
+          <TabsContent value="send" className="mt-4">
+            <SendPanel
+              seedRoot={seedRoot}
+              sources={rows
+                .filter((r) => (r.stats?.confirmed ?? 0) > 0)
+                .map((r) => ({
+                  address: r.address,
+                  path: r.path,
+                  confirmed: r.stats!.confirmed,
+                }))}
+            />
+          </TabsContent>
+
+          <TabsContent value="history" className="mt-4">
+            <HistoryPanel
+              addresses={rows.map((r) => ({ address: r.address, path: r.path }))}
+            />
+          </TabsContent>
+        </Tabs>
+
 
         <div className="mt-8 rounded border border-border/70 bg-muted/20 p-4 text-xs text-muted-foreground">
           <p>
