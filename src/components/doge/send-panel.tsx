@@ -7,8 +7,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { ExternalLink, Loader2, Send } from "lucide-react";
 
+import type { HDKey } from "@scure/bip32";
 import { formatDoge, getUtxos, getRawTx, pushTx, txExplorerUrl } from "@/lib/doge/explorer";
 import { signDogeTransaction } from "@/lib/doge/ledger-btc";
+import { signWithSeed } from "@/lib/doge/seed";
 import {
   DEFAULT_FEE_PER_KB,
   addressToScriptHex,
@@ -17,6 +19,7 @@ import {
   selectCoins,
   serializeOutputs,
   type Selection,
+  type TxOutput,
   type Utxo,
 } from "@/lib/doge/tx";
 
@@ -28,10 +31,17 @@ export type SendSource = {
 
 type Draft = Selection & {
   outputScriptHex: string;
+  outputs: TxOutput[];
   changeAddress?: string;
 };
 
-export function SendPanel({ sources }: { sources: SendSource[] }) {
+export function SendPanel({
+  sources,
+  seedRoot,
+}: {
+  sources: SendSource[];
+  seedRoot?: HDKey | null;
+}) {
   const fundable = useMemo(
     () => sources.filter((s) => s.confirmed > 0),
     [sources],
