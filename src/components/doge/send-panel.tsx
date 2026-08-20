@@ -106,6 +106,7 @@ export function SendPanel({
 
       setDraft({
         ...sel,
+        outputs,
         outputScriptHex: serializeOutputs(outputs),
         changeAddress: sel.change > 0 ? changeSource.address : undefined,
       });
@@ -121,20 +122,32 @@ export function SendPanel({
     if (!draft) return;
     setSending(true);
     try {
-      toast.info("Fetching parent transactions…");
-      const inputs = [];
-      for (const u of draft.inputs) {
-        const rawTxHex = await getRawTx(u.txid);
-        inputs.push({ rawTxHex, vout: u.vout, path: u.path.replace(/^m\//, "") });
+      let signed: string;
+
+      if (seedRoot) {
+        toast.info("Signing locally with your seed…");
+        signed = signWithSeed({
+          root: seedRoot,
+          inputs: draft.inputs,
+          outputs: draft.outputs,
+        });
+      } else {
+        toast.info("Fetching parent transactions…");
+        const inputs = [];
+        for (const u of draft.inputs) {
+          const rawTxHex = await getRawTx(u.txid);
+          inputs.push({ rawTxHex, vout: u.vout, path: u.path.replace(/^m\//, "") });
+        }
+
+        toast.info("Confirm each input on your Ledger…");
+        const changeUtxo = draft.inputs[0];
+        signed = await signDogeTransaction({
+          inputs,
+          outputScriptHex: draft.outputScriptHex,
+          changePath: draft.change > 0 ? changeUtxo.path.replace(/^m\//, "") : undefined,
+        });
       }
 
-      toast.info("Confirm each input on your Ledger…");
-      const changeUtxo = draft.inputs[0];
-      const signed = await signDogeTransaction({
-        inputs,
-        outputScriptHex: draft.outputScriptHex,
-        changePath: draft.change > 0 ? changeUtxo.path.replace(/^m\//, "") : undefined,
-      });
 
       toast.info("Broadcasting…");
       const id = await pushTx(signed);
