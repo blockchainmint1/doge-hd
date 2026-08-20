@@ -421,7 +421,7 @@ function WalletPage() {
         )}
 
         <SeedPanel
-          onReset={() => setRows([])}
+          onReset={() => { setRows([]); setWifs({}); }}
           onRoot={(r) => setSeedRoot(r)}
           onFound={(addr, stats) =>
             setRows((prev) => {
