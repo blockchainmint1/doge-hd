@@ -150,14 +150,24 @@ async function rawFromBlockcypher(txid: string): Promise<string> {
   return String(j.hex);
 }
 
+async function rawFromSochain(txid: string): Promise<string> {
+  const r = await fetch(`https://sochain.com/api/v2/get_tx/DOGE/${txid}`);
+  if (!r.ok) throw new Error(`SoChain ${r.status}`);
+  const j = await r.json();
+  const hex: string | undefined = j?.data?.tx_hex;
+  if (!hex) throw new Error("SoChain: no hex");
+  return hex;
+}
+
 /** Full raw hex of a transaction — Ledger needs every parent tx in full.
- *  Tries Blockchair, falls back to BlockCypher, retries with backoff on rate limits. */
+ *  Tries Blockchair, BlockCypher, and SoChain in turn, retrying with
+ *  backoff so a transient network hiccup doesn't kill a long batch run. */
 export async function getRawTx(txid: string): Promise<string> {
   const hit = rawTxCache.get(txid);
   if (hit) return hit;
   let lastErr: unknown;
-  for (let attempt = 0; attempt < 4; attempt++) {
-    for (const src of [rawFromBlockchair, rawFromBlockcypher]) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    for (const src of [rawFromBlockchair, rawFromBlockcypher, rawFromSochain]) {
       try {
         const hex = await src(txid);
         rawTxCache.set(txid, hex);
@@ -166,7 +176,7 @@ export async function getRawTx(txid: string): Promise<string> {
         lastErr = e;
       }
     }
-    await sleep(1500 * 2 ** attempt);
+    await sleep(2000 * 2 ** attempt);
   }
   throw new Error(
     `Raw tx lookup failed for ${txid.slice(0, 12)}… (${lastErr instanceof Error ? lastErr.message : String(lastErr)})`,
