@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { HDKey } from "@scure/bip32";
 import { toast } from "sonner";
 import { ExternalLink, Layers, Loader2, Square } from "lucide-react";
