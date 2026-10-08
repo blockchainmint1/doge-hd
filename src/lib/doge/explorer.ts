@@ -204,9 +204,14 @@ async function rawFromSochain(txid: string): Promise<string> {
 export async function getRawTx(txid: string): Promise<string> {
   const hit = rawTxCache.get(txid);
   if (hit) return hit;
+  const viaRelay = async () => {
+    const j = await relay<{ hex: string }>({ action: "rawTx", txid });
+    if (!j?.hex) throw new Error("Relay: no hex");
+    return String(j.hex);
+  };
   let lastErr: unknown;
   for (let attempt = 0; attempt < 6; attempt++) {
-    for (const src of [rawFromBlockchair, rawFromBlockcypher, rawFromSochain]) {
+    for (const src of [rawFromBlockchair, viaRelay, rawFromBlockcypher, rawFromSochain]) {
       try {
         const hex = await src(txid);
         rawTxCache.set(txid, hex);
@@ -242,7 +247,15 @@ export async function pushTx(hex: string): Promise<string> {
       "Some of these coins were already spent (likely by an earlier send that is still confirming). Wait a minute, refresh balances, then review again.",
     );
   }
-  // Second opinion from another broadcaster.
+  // Second opinion from another broadcaster — via the relay (which tries
+  // Blockchair + BlockCypher server-side), then BlockCypher directly.
+  try {
+    const j = await relay<{ txid: string }>({ action: "push", hex });
+    if (j?.txid) return String(j.txid);
+  } catch (e) {
+    const m1 = e instanceof Error ? e.message : String(e);
+    msg = msg ? `${msg} · ${m1}` : m1;
+  }
   try {
     return await pushViaBlockcypher(hex);
   } catch (e) {
