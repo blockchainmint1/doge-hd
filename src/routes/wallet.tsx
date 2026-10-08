@@ -16,7 +16,7 @@ import {
   type DogeAddress,
 } from "@/lib/doge/ledger-btc";
 
-import { getAddressStats, formatDoge, explorerUrl, getDogePriceUsd, type AddrStats } from "@/lib/doge/explorer";
+import { getAddressStats, formatDoge, explorerUrl, type AddrStats } from "@/lib/doge/explorer";
 import { SendPanel } from "@/components/doge/send-panel";
 import { ConsolidatePanel } from "@/components/doge/consolidate-panel";
 import { SeedPanel } from "@/components/doge/seed-panel";
@@ -70,11 +70,6 @@ function WalletPage() {
   const [deepProgress, setDeepProgress] = useState<string>("");
   const [seedRoot, setSeedRoot] = useState<HDKey | null>(null);
   const [wifs, setWifs] = useState<Record<string, string>>({});
-  const [price, setPrice] = useState<number | null>(null);
-
-  useEffect(() => {
-    void getDogePriceUsd().then(setPrice);
-  }, []);
 
 
   function revealWif(path: string) {
@@ -370,13 +365,6 @@ function WalletPage() {
               <div className="font-mono text-sm">
                 <span className="text-foreground">{formatDoge(totalConfirmed)}</span>
                 <span className="text-muted-foreground"> DOGE</span>
-                {price !== null && (
-                  <span className="ml-2 text-xs text-muted-foreground">
-                    ≈ ${((totalConfirmed / 1e8) * price).toLocaleString(undefined, {
-                      maximumFractionDigits: 2,
-                    })}
-                  </span>
-                )}
                 {totalUnconfirmed !== 0 && (
                   <span className="ml-2 text-xs text-muted-foreground">
                     ({formatDoge(totalUnconfirmed)} pending)
