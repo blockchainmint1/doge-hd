@@ -207,6 +207,55 @@ export const Route = createFileRoute("/api/public/doge/proxy")({
                 confirmations: Number(out?.confirmations ?? 0),
               });
             }
+            // Which coins are still unspent right now (mempool included)?
+            case "checkUnspent": {
+              const list = (body as { outpoints?: unknown }).outpoints;
+              if (!Array.isArray(list) || list.length === 0 || list.length > 500) {
+                return Response.json({ error: "Invalid outpoints" }, { status: 400 });
+              }
+              const ops: Array<{ txid: string; vout: number }> = [];
+              for (const o of list as Array<{ txid?: unknown; vout?: unknown }>) {
+                const txid = String(o?.txid ?? "");
+                const vout = Number(o?.vout ?? -1);
+                if (!TXID_RE.test(txid) || !Number.isInteger(vout) || vout < 0 || vout > 5000) {
+                  return Response.json({ error: "Invalid outpoint" }, { status: 400 });
+                }
+                ops.push({ txid, vout });
+              }
+              if (!key) {
+                return Response.json({ error: "NowNodes: no key" }, { status: 502 });
+              }
+              const results: Array<{ txid: string; vout: number; unspent: boolean; confirmations: number }> = [];
+              for (let i = 0; i < ops.length; i += 50) {
+                const chunk = ops.slice(i, i + 50);
+                const r = await fetch(NOWNODES, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", "api-key": key },
+                  body: JSON.stringify(
+                    chunk.map((o, n) => ({
+                      jsonrpc: "1.0",
+                      id: n,
+                      method: "gettxout",
+                      params: [o.txid, o.vout, true],
+                    })),
+                  ),
+                });
+                if (!r.ok) throw new Error(`NowNodes ${r.status}`);
+                const arr = (await r.json()) as Array<{ id: number; result: { confirmations?: number } | null; error?: unknown }>;
+                if (!Array.isArray(arr)) throw new Error("NowNodes: bad batch reply");
+                for (const item of arr) {
+                  const o = chunk[Number(item.id)];
+                  if (!o) continue;
+                  if (item.error) throw new Error("NowNodes: gettxout error");
+                  results.push({
+                    ...o,
+                    unspent: item.result != null,
+                    confirmations: Number(item.result?.confirmations ?? 0),
+                  });
+                }
+              }
+              return Response.json({ results });
+            }
             // Recommended fee in DOGE per kB, from the node's own estimator.
             case "feeRate": {
               const res = await rpc<{ feerate?: number } | null>(
