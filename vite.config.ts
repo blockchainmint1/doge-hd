@@ -68,9 +68,6 @@ export default defineConfig({
         protocolImports: true,
       }),
     ],
-    define: {
-      "process.env": "{}",
-    },
     optimizeDeps: {
       include: ["buffer", "events", "vite-plugin-node-polyfills/shims/buffer"],
     },
