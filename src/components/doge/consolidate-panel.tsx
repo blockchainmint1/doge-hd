@@ -103,7 +103,7 @@ export function ConsolidatePanel({
       let held = 0;
       for (const s of sorted) {
         for (const u of await getUtxos(s.address)) {
-          if (u.confirmations !== undefined && u.confirmations < MATURITY_CONFS) {
+          if (u.coinbase && u.confirmations !== undefined && u.confirmations < MATURITY_CONFS) {
             held++;
             continue;
           }

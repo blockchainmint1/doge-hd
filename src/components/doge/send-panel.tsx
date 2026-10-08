@@ -104,7 +104,7 @@ export function SendPanel({
         const found = await getUtxos(s.address);
         for (const u of found) {
           // Unknown confirmations (fallback source) are treated as ready.
-          if (u.confirmations !== undefined && u.confirmations < MATURITY_CONFS) {
+          if (u.coinbase && u.confirmations !== undefined && u.confirmations < MATURITY_CONFS) {
             heldBack++;
             heldValue += u.value;
             continue;
