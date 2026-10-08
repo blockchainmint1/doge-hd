@@ -1,28 +1,24 @@
-// Server-side relay for Dogecoin explorer lookups. Two problems made the
-// browser-only approach unreliable: Blockchair's free quota runs out mid-run
-// (HTTP 402), and BlockCypher/SoChain don't send CORS headers so a browser on
-// this domain can't call them at all. Fetching server-side fixes both, and
-// NowNodes gives us a real Dogecoin full node as the first choice — its
-// JSON-RPC answers getrawtransaction / sendrawtransaction with no per-day cap
-// like Blockchair's free tier.
+// Server-side relay for Dogecoin lookups. Every request goes to NowNodes —
+// our own full node (JSON-RPC) plus its Blockbook address indexer — with no
+// free-tier explorer in the path. Free services ran out of quota mid-run
+// (Blockchair 402) or refused browser traffic (BlockCypher/SoChain CORS), so
+// they are gone entirely. The key is a secret, read inside the handler only.
 import { createFileRoute } from "@tanstack/react-router";
 
 const TXID_RE = /^[0-9a-fA-F]{64}$/;
 const ADDR_RE = /^[D9A][1-9A-HJ-NP-Za-km-z]{25,34}$/;
 const HEX_RE = /^[0-9a-fA-F]+$/;
 
-const BLOCKCHAIR = "https://api.blockchair.com/dogecoin";
-const BLOCKCYPHER = "https://api.blockcypher.com/v1/doge/main";
-const NOWNODES = "https://doge.nownodes.io/";
+const RPC_URL = "https://doge.nownodes.io/";
+const BLOCKBOOK = "https://dogebook.nownodes.io";
 
-/** NowNodes JSON-RPC. The key is a secret, so it is read from the environment
- *  inside the handler — never bundled into client code. */
+/** NowNodes JSON-RPC (full node). */
 async function rpc<T>(
   key: string,
   method: string,
   params: unknown[] = [],
 ): Promise<T> {
-  const r = await fetch(NOWNODES, {
+  const r = await fetch(RPC_URL, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -36,103 +32,20 @@ async function rpc<T>(
   return j?.result as T;
 }
 
-async function rawTx(key: string, txid: string): Promise<string> {
-  const attempts: Array<() => Promise<string>> = [
-    // A full node has every confirmed transaction — no quota, no index lag.
-    async () => {
-      if (!key) throw new Error("NowNodes: no key");
-      const hex = await rpc<string>(key, "getrawtransaction", [txid]);
-      if (!hex || !HEX_RE.test(hex)) throw new Error("NowNodes: no hex");
-      return hex;
-    },
-    async () => {
-      const r = await fetch(`${BLOCKCHAIR}/raw/transaction/${txid}`);
-      if (!r.ok) throw new Error(`Blockchair ${r.status}`);
-      const j = await r.json();
-      const hex: string | undefined =
-        j?.data?.[txid]?.raw_transaction ??
-        j?.data?.[txid]?.decoded_raw_transaction?.hex;
-      if (!hex) throw new Error("Blockchair: no hex");
-      return hex;
-    },
-    async () => {
-      const r = await fetch(`${BLOCKCYPHER}/txs/${txid}?includeHex=true&limit=1`);
-      if (!r.ok) throw new Error(`BlockCypher ${r.status}`);
-      const j = await r.json();
-      if (!j?.hex) throw new Error("BlockCypher: no hex");
-      return String(j.hex);
-    },
-    async () => {
-      const r = await fetch(`https://sochain.com/api/v2/get_tx/DOGE/${txid}`);
-      if (!r.ok) throw new Error(`SoChain ${r.status}`);
-      const j = await r.json();
-      const hex: string | undefined = j?.data?.tx_hex;
-      if (!hex) throw new Error("SoChain: no hex");
-      return hex;
-    },
-  ];
-  let lastErr: unknown;
-  for (const fn of attempts) {
-    try {
-      return await fn();
-    } catch (e) {
-      lastErr = e;
-    }
+/** NowNodes Blockbook indexer (address balances, UTXO lists, history). */
+async function blockbook<T>(key: string, path: string): Promise<T> {
+  const r = await fetch(`${BLOCKBOOK}/api/v2/${path}`, {
+    headers: { "api-key": key },
+  });
+  if (!r.ok) {
+    const detail = await r.text().catch(() => "");
+    throw new Error(`NowNodes indexer ${r.status}: ${detail.slice(0, 200)}`);
   }
-  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+  return (await r.json()) as T;
 }
 
-async function utxos(address: string) {
-  const r = await fetch(
-    `${BLOCKCYPHER}/addrs/${address}?unspentOnly=true&includeScript=false&limit=2000`,
-  );
-  if (!r.ok) throw new Error(`BlockCypher UTXO lookup failed (${r.status})`);
-  return r.json();
-}
-
-async function push(key: string, hex: string): Promise<{ txid: string }> {
-  const msgs: string[] = [];
-
-  // 1. NowNodes — broadcast straight to a full node.
-  if (key) {
-    try {
-      const txid = await rpc<string>(key, "sendrawtransaction", [hex]);
-      if (txid && TXID_RE.test(txid)) return { txid };
-      msgs.push(`NowNodes: ${txid || "no txid"}`);
-    } catch (e) {
-      msgs.push(e instanceof Error ? e.message : String(e));
-    }
-  }
-
-  // 2. Blockchair.
-  const r1 = await fetch(`${BLOCKCHAIR}/push/transaction`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ data: hex }).toString(),
-  });
-  const j1 = await r1.json().catch(() => null);
-  if (r1.ok && j1?.data?.transaction_hash) {
-    return { txid: String(j1.data.transaction_hash) };
-  }
-  msgs.push(
-    String(
-      j1?.context?.error ??
-        j1?.data?.error ??
-        `Blockchair broadcast failed (${r1.status})`,
-    ),
-  );
-
-  // 3. BlockCypher.
-  const r2 = await fetch(`${BLOCKCYPHER}/txs/push`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ tx: hex }),
-  });
-  const j2 = await r2.json().catch(() => null);
-  if (r2.ok && j2?.tx?.hash) return { txid: String(j2.tx.hash) };
-  msgs.push(String(j2?.error ?? `BlockCypher broadcast failed (${r2.status})`));
-
-  throw new Error(msgs.join(" · "));
+function requireKey(key: string): string | null {
+  return key ? null : "NowNodes key is not configured";
 }
 
 export const Route = createFileRoute("/api/public/doge/proxy")({
@@ -145,6 +58,7 @@ export const Route = createFileRoute("/api/public/doge/proxy")({
           vout?: number;
           address?: string;
           hex?: string;
+          limit?: number;
         };
         try {
           body = await request.json();
@@ -153,22 +67,107 @@ export const Route = createFileRoute("/api/public/doge/proxy")({
         }
         // Secrets are server-only and must be read inside the handler.
         const key = process.env.NOWNODES_API_KEY ?? "";
+        const missing = requireKey(key);
+        if (missing) {
+          return Response.json({ error: missing }, { status: 502 });
+        }
         try {
           switch (body.action) {
+            // Full raw hex of one transaction (Ledger needs every parent tx).
             case "rawTx": {
               const txid = String(body.txid ?? "");
               if (!TXID_RE.test(txid)) {
                 return Response.json({ error: "Invalid txid" }, { status: 400 });
               }
-              return Response.json({ hex: await rawTx(key, txid) });
+              const hex = await rpc<string>(key, "getrawtransaction", [txid]);
+              if (!hex || !HEX_RE.test(hex)) {
+                return Response.json({ error: "No hex returned" }, { status: 502 });
+              }
+              return Response.json({ hex });
             }
+            // Unspent coins at one address, from the Blockbook indexer.
             case "utxos": {
               const address = String(body.address ?? "");
               if (!ADDR_RE.test(address)) {
                 return Response.json({ error: "Invalid address" }, { status: 400 });
               }
-              return Response.json(await utxos(address));
+              const rows = await blockbook<
+                Array<{
+                  txid: string;
+                  vout: number;
+                  value: string;
+                  confirmations?: number;
+                }>
+              >(key, `utxo/${encodeURIComponent(address)}`);
+              return Response.json({
+                utxos: (Array.isArray(rows) ? rows : []).map((u) => ({
+                  txid: String(u.txid),
+                  vout: Number(u.vout),
+                  value: Number(u.value),
+                  confirmations: Number(u.confirmations ?? 0),
+                })),
+              });
             }
+            // Balance + tx count for one address.
+            case "addressStats": {
+              const address = String(body.address ?? "");
+              if (!ADDR_RE.test(address)) {
+                return Response.json({ error: "Invalid address" }, { status: 400 });
+              }
+              const j = await blockbook<{
+                balance?: string;
+                unconfirmedBalance?: string;
+                txs?: number;
+              }>(key, `address/${encodeURIComponent(address)}?details=basic`);
+              return Response.json({
+                confirmed: Number(j?.balance ?? 0),
+                unconfirmed: Number(j?.unconfirmedBalance ?? 0),
+                txCount: Number(j?.txs ?? 0),
+              });
+            }
+            // Recent transactions touching one address, with the signed
+            // balance change for that address computed from vin/vout.
+            case "addressTxs": {
+              const address = String(body.address ?? "");
+              if (!ADDR_RE.test(address)) {
+                return Response.json({ error: "Invalid address" }, { status: 400 });
+              }
+              const limit = Math.min(Math.max(Number(body.limit ?? 15), 1), 50);
+              const j = await blockbook<{
+                transactions?: Array<{
+                  txid?: string;
+                  blockTime?: number;
+                  blockHeight?: number;
+                  vin?: Array<{ addresses?: string[]; value?: string }>;
+                  vout?: Array<{ addresses?: string[]; value?: string }>;
+                }>;
+              }>(
+                key,
+                `address/${encodeURIComponent(address)}?details=txs&pageSize=${limit}`,
+              );
+              const txs = (j?.transactions ?? [])
+                .filter((t) => t?.txid)
+                .map((t) => {
+                  let change = 0;
+                  for (const o of t.vout ?? []) {
+                    if (o.addresses?.includes(address)) change += Number(o.value ?? 0);
+                  }
+                  for (const i of t.vin ?? []) {
+                    if (i.addresses?.includes(address)) change -= Number(i.value ?? 0);
+                  }
+                  return {
+                    hash: String(t.txid),
+                    time:
+                      typeof t.blockTime === "number"
+                        ? new Date(t.blockTime * 1000).toISOString()
+                        : null,
+                    blockId: typeof t.blockHeight === "number" ? t.blockHeight : null,
+                    balanceChange: change,
+                  };
+                });
+              return Response.json({ txs });
+            }
+            // Broadcast a signed transaction straight to the full node.
             case "push": {
               const hex = String(body.hex ?? "");
               if (!hex || !HEX_RE.test(hex) || hex.length > 200_000) {
@@ -177,14 +176,14 @@ export const Route = createFileRoute("/api/public/doge/proxy")({
                   { status: 400 },
                 );
               }
-              return Response.json(await push(key, hex));
-            }
-            // Chain tip height — used to work out how many confirmations a
-            // payout has when the coin list came from Blockchair.
-            case "height": {
-              if (!key) {
-                return Response.json({ error: "NowNodes: no key" }, { status: 502 });
+              const txid = await rpc<string>(key, "sendrawtransaction", [hex]);
+              if (!txid || !TXID_RE.test(txid)) {
+                return Response.json({ error: "No txid returned" }, { status: 502 });
               }
+              return Response.json({ txid });
+            }
+            // Chain tip height.
+            case "height": {
               const info = await rpc<{ blocks: number }>(
                 key,
                 "getblockchaininfo",
@@ -222,13 +221,10 @@ export const Route = createFileRoute("/api/public/doge/proxy")({
                 }
                 ops.push({ txid, vout });
               }
-              if (!key) {
-                return Response.json({ error: "NowNodes: no key" }, { status: 502 });
-              }
               const results: Array<{ txid: string; vout: number; unspent: boolean; confirmations: number }> = [];
               for (let i = 0; i < ops.length; i += 50) {
                 const chunk = ops.slice(i, i + 50);
-                const r = await fetch(NOWNODES, {
+                const r = await fetch(RPC_URL, {
                   method: "POST",
                   headers: { "Content-Type": "application/json", "api-key": key },
                   body: JSON.stringify(
@@ -255,6 +251,26 @@ export const Route = createFileRoute("/api/public/doge/proxy")({
                 }
               }
               return Response.json({ results });
+            }
+            // Current DOGE price in USD, from CoinMarketCap.
+            case "price": {
+              const cmc = process.env.CMC_API_KEY ?? "";
+              if (!cmc) {
+                return Response.json({ error: "CMC key is not configured" }, { status: 502 });
+              }
+              const r = await fetch(
+                "https://pro-api.coinmarketcap.com/v2/cryptocurrency/quotes/latest?symbol=DOGE",
+                { headers: { "X-CMC_PRO_API_KEY": cmc } },
+              );
+              if (!r.ok) throw new Error(`CoinMarketCap ${r.status}`);
+              const j = await r.json();
+              const rows = j?.data?.DOGE;
+              const row = Array.isArray(rows) ? rows[0] : rows;
+              const price = Number(row?.quote?.USD?.price ?? 0);
+              if (!Number.isFinite(price) || price <= 0) {
+                return Response.json({ error: "No price available" }, { status: 502 });
+              }
+              return Response.json({ price });
             }
             // Recommended fee in DOGE per kB, from the node's own estimator.
             case "feeRate": {

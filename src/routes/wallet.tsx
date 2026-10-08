@@ -77,6 +77,8 @@ function WalletPage() {
   }, []);
 
 
+
+
   function revealWif(path: string) {
     setWifs((prev) => {
       if (prev[path]) {

@@ -10,6 +10,14 @@ type ChangelogEntry = {
 
 const ENTRIES: ChangelogEntry[] = [
   {
+    version: "v3.3.0",
+    date: "2026-10-08",
+    changes: [
+      "Every balance, coin list, history, and broadcast now goes 100% through your own NowNodes node and its address indexer — the free explorer services (and their quota walls and browser blocks) are gone entirely",
+      "The US-dollar price now comes from your CoinMarketCap key instead of a free service",
+    ],
+  },
+  {
     version: "v3.2.1",
     date: "2026-10-08",
     changes: [
