@@ -10,6 +10,13 @@ type ChangelogEntry = {
 
 const ENTRIES: ChangelogEntry[] = [
   {
+    version: "v3.3.1",
+    date: "2026-10-08",
+    changes: [
+      "If the dollar price can't be fetched, the wallet now just hides the ≈$ line instead of raising an error",
+    ],
+  },
+  {
     version: "v3.3.0",
     date: "2026-10-08",
     changes: [
