@@ -17,7 +17,6 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as WalletRouteImport } from './routes/wallet'
-import { Route as ApiPublicEnvcheckRouteImport } from './routes/api/public/envcheck'
 import { Route as ApiPublicDogeProxyRouteImport } from './routes/api/public/doge/proxy'
 
 const IndexRoute = IndexRouteImport.update({
@@ -60,11 +59,6 @@ const WalletRoute = WalletRouteImport.update({
   path: '/wallet',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiPublicEnvcheckRoute = ApiPublicEnvcheckRouteImport.update({
-  id: '/public/envcheck',
-  path: '/public/envcheck',
-  getParentRoute: () => ApiRoute,
-} as any)
 const ApiPublicDogeProxyRoute = ApiPublicDogeProxyRouteImport.update({
   id: '/public/doge/proxy',
   path: '/public/doge/proxy',
@@ -80,7 +74,6 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
   '/wallet': typeof WalletRoute
-  '/api/public/envcheck': typeof ApiPublicEnvcheckRoute
   '/api/public/doge/proxy': typeof ApiPublicDogeProxyRoute
 }
 export interface FileRoutesByTo {
@@ -92,7 +85,6 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
   '/wallet': typeof WalletRoute
-  '/api/public/envcheck': typeof ApiPublicEnvcheckRoute
   '/api/public/doge/proxy': typeof ApiPublicDogeProxyRoute
 }
 export interface FileRoutesById {
@@ -105,7 +97,6 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/terms': typeof TermsRoute
   '/wallet': typeof WalletRoute
-  '/api/public/envcheck': typeof ApiPublicEnvcheckRoute
   '/api/public/doge/proxy': typeof ApiPublicDogeProxyRoute
 }
 export interface FileRouteTypes {
@@ -119,7 +110,6 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/terms'
     | '/wallet'
-    | '/api/public/envcheck'
     | '/api/public/doge/proxy'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -131,7 +121,6 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/terms'
     | '/wallet'
-    | '/api/public/envcheck'
     | '/api/public/doge/proxy'
   id:
     | '__root__'
@@ -143,7 +132,6 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/terms'
     | '/wallet'
-    | '/api/public/envcheck'
     | '/api/public/doge/proxy'
   fileRoutesById: FileRoutesById
 }
@@ -216,13 +204,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WalletRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/envcheck': {
-      id: '/api/public/envcheck'
-      path: '/public/envcheck'
-      fullPath: '/api/public/envcheck'
-      preLoaderRoute: typeof ApiPublicEnvcheckRouteImport
-      parentRoute: typeof ApiRoute
-    }
     '/api/public/doge/proxy': {
       id: '/api/public/doge/proxy'
       path: '/public/doge/proxy'
@@ -234,12 +215,10 @@ declare module '@tanstack/react-router' {
 }
 
 interface ApiRouteChildren {
-  ApiPublicEnvcheckRoute: typeof ApiPublicEnvcheckRoute
   ApiPublicDogeProxyRoute: typeof ApiPublicDogeProxyRoute
 }
 
 const ApiRouteChildren: ApiRouteChildren = {
-  ApiPublicEnvcheckRoute: ApiPublicEnvcheckRoute,
   ApiPublicDogeProxyRoute: ApiPublicDogeProxyRoute,
 }
 
