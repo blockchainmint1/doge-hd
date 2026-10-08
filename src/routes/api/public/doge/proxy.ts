@@ -37,7 +37,10 @@ async function blockbook<T>(key: string, path: string): Promise<T> {
   const r = await fetch(`${BLOCKBOOK}/api/v2/${path}`, {
     headers: { "api-key": key },
   });
-  if (!r.ok) throw new Error(`NowNodes indexer ${r.status}`);
+  if (!r.ok) {
+    const detail = await r.text().catch(() => "");
+    throw new Error(`NowNodes indexer ${r.status}: ${detail.slice(0, 200)}`);
+  }
   return (await r.json()) as T;
 }
 
