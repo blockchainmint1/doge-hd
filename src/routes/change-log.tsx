@@ -10,6 +10,14 @@ type ChangelogEntry = {
 
 const ENTRIES: ChangelogEntry[] = [
   {
+    version: "v3.1.0",
+    date: "2026-10-08",
+    changes: [
+      "Coin lookups, unspent-coin lists, and broadcasts now go through our own server relay, so explorer services that block browsers (or run out of free quota) no longer stop a send or consolidation run",
+      "Broadcasts get a second and third opinion from other networks before reporting failure",
+    ],
+  },
+  {
     version: "v3.0.0",
     date: "2026-10-08",
     changes: [
