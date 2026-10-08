@@ -256,19 +256,19 @@ export const Route = createFileRoute("/api/public/doge/proxy")({
             case "price": {
               const cmc = process.env.CMC_API_KEY ?? "";
               if (!cmc) {
-                return Response.json({ error: "CMC key is not configured" }, { status: 502 });
+                return Response.json({ price: null, note: "price unavailable" });
               }
               const r = await fetch(
                 "https://pro-api.coinmarketcap.com/v2/cryptocurrency/quotes/latest?symbol=DOGE",
                 { headers: { "X-CMC_PRO_API_KEY": cmc } },
               );
-              if (!r.ok) throw new Error(`CoinMarketCap ${r.status}`);
+              if (!r.ok) return Response.json({ price: null, note: `CoinMarketCap ${r.status}` });
               const j = await r.json();
               const rows = j?.data?.DOGE;
               const row = Array.isArray(rows) ? rows[0] : rows;
               const price = Number(row?.quote?.USD?.price ?? 0);
               if (!Number.isFinite(price) || price <= 0) {
-                return Response.json({ error: "No price available" }, { status: 502 });
+                return Response.json({ price: null, note: "price unavailable" });
               }
               return Response.json({ price });
             }
