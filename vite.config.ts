@@ -51,6 +51,21 @@ function forceBrowserNodePolyfills(): Plugin {
   };
 }
 
+// Node polyfills belong in the browser only. Applied to the server environment
+// as well, they swap Node's real `process` for a browser stand-in whose `env`
+// object is empty — which blinds server route handlers to every project secret
+// (they read `process.env` for keys like NOWNODES_API_KEY).
+function clientOnly(plugins: Plugin | Plugin[]): Plugin[] {
+  const list = (Array.isArray(plugins) ? plugins : [plugins]) as Plugin[];
+  return list.map((p) => {
+    if (typeof p === "function") return p;
+    return {
+      ...p,
+      applyToEnvironment: (env: { name: string }) => env.name === "client",
+    } as Plugin;
+  });
+}
+
 export default defineConfig({
   tanstackStart: {
     server: { entry: "server" },
@@ -58,15 +73,17 @@ export default defineConfig({
   vite: {
     plugins: [
       forceBrowserNodePolyfills(),
-      nodePolyfills({
-        include: ["buffer", "events", "process"],
-        globals: {
-          Buffer: true,
-          global: true,
-          process: true,
-        },
-        protocolImports: true,
-      }),
+      ...clientOnly(
+        nodePolyfills({
+          include: ["buffer", "events", "process"],
+          globals: {
+            Buffer: true,
+            global: true,
+            process: true,
+          },
+          protocolImports: true,
+        }),
+      ),
     ],
     optimizeDeps: {
       include: ["buffer", "events", "vite-plugin-node-polyfills/shims/buffer"],
