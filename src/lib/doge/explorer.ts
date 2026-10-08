@@ -174,16 +174,44 @@ function parseBlockcypherUtxos(j: BlockcypherAddrJson, address: string): RawUtxo
  *  — directly, or via the server relay when the browser is blocked —
  *  with Blockchair as a fallback. */
 export async function getUtxos(address: string): Promise<RawUtxo[]> {
+  let list: RawUtxo[];
   try {
-    return await utxosFromBlockcypher(address);
+    list = await utxosFromBlockcypher(address);
   } catch {
     try {
       const j = await relay<BlockcypherAddrJson>({ action: "utxos", address });
-      return parseBlockcypherUtxos(j, address);
+      list = parseBlockcypherUtxos(j, address);
     } catch {
-      return await utxosFromBlockchair(address);
+      list = await utxosFromBlockchair(address);
     }
   }
+  return await dropSpent(list);
+}
+
+/** Ask our full node which coins are truly still unspent (mempool included).
+ *  Explorer indexes lag and list already-spent coins, which made broadcasts
+ *  fail with "already spent". */
+async function dropSpent(list: RawUtxo[]): Promise<RawUtxo[]> {
+  if (list.length === 0) return list;
+  const out: RawUtxo[] = [];
+  for (let i = 0; i < list.length; i += 500) {
+    const chunk = list.slice(i, i + 500);
+    try {
+      const j = await relay<{ results: Array<{ txid: string; vout: number; unspent: boolean; confirmations: number }> }>(
+        { action: "checkUnspent", outpoints: chunk.map((u) => ({ txid: u.txid, vout: u.vout })) } as never,
+      );
+      const m = new Map(j.results.map((r) => [`${r.txid}:${r.vout}`, r]));
+      for (const u of chunk) {
+        const r = m.get(`${u.txid}:${u.vout}`);
+        if (!r) { out.push(u); continue; }
+        if (!r.unspent) continue;
+        out.push({ ...u, confirmations: r.confirmations > 0 ? r.confirmations : u.confirmations });
+      }
+    } catch {
+      out.push(...chunk);
+    }
+  }
+  return out;
 }
 
 /** Broadcast via BlockCypher (fallback). */
