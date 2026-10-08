@@ -13,6 +13,10 @@ export const Route = createFileRoute("/api/public/envcheck")({
         ];
         const out: Record<string, string> = {
           processDefined: String(typeof process !== "undefined"),
+          envKeyCount: String(Object.keys(process.env ?? {}).length),
+          isBrowserShim: String(Boolean((process as { browser?: unknown }).browser)),
+          nodeVersion: String(process.versions?.node ?? "none"),
+          hasVersions: String(Boolean(process.versions)),
         };
         for (const n of names) {
           const v = process.env?.[n];
