@@ -88,14 +88,53 @@ async function utxosFromBlockchair(address: string): Promise<RawUtxo[]> {
   );
   if (!r.ok) throw new Error(`UTXO lookup failed (${r.status})`);
   const j = await r.json();
-  const rows: Array<{ transaction_hash: string; index: number; value: number }> =
-    j?.data ?? [];
+  const rows: Array<{
+    transaction_hash: string;
+    index: number;
+    value: number;
+    block_id?: number;
+  }> = j?.data ?? [];
+  // Blockchair doesn't report confirmations, but it does say which block each
+  // payout landed in — compare against the chain tip from our own full node
+  // so the 240-confirmation maturity hold still works on this fallback path.
+  const tip = await chainHeight();
   return rows.map((o) => ({
     txid: o.transaction_hash,
     vout: Number(o.index),
     value: Number(o.value),
     address,
+    confirmations:
+      tip > 0 && typeof o.block_id === "number" && o.block_id > 0
+        ? tip - o.block_id + 1
+        : undefined,
   }));
+}
+
+let tipCache = { height: 0, at: 0 };
+/** Current chain tip, read from the NowNodes full node through the relay. */
+async function chainHeight(): Promise<number> {
+  if (tipCache.height > 0 && Date.now() - tipCache.at < 60_000) {
+    return tipCache.height;
+  }
+  try {
+    const j = await relay<{ height: number }>({ action: "height" });
+    const h = Number(j?.height ?? 0);
+    if (h > 0) tipCache = { height: h, at: Date.now() };
+    return h;
+  } catch {
+    return tipCache.height;
+  }
+}
+
+/** Recommended network fee in DOGE per kB, from the node's own estimator. */
+export async function getFeeRateDogePerKb(): Promise<number | null> {
+  try {
+    const j = await relay<{ feerate: number }>({ action: "feeRate" });
+    const f = Number(j?.feerate ?? 0);
+    return Number.isFinite(f) && f > 0 ? f : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Server-side relay (src/routes/api/public/doge/proxy.ts). BlockCypher and
@@ -211,7 +250,7 @@ export async function getRawTx(txid: string): Promise<string> {
   };
   let lastErr: unknown;
   for (let attempt = 0; attempt < 6; attempt++) {
-    for (const src of [rawFromBlockchair, viaRelay, rawFromBlockcypher, rawFromSochain]) {
+    for (const src of [viaRelay, rawFromBlockchair, rawFromBlockcypher, rawFromSochain]) {
       try {
         const hex = await src(txid);
         rawTxCache.set(txid, hex);
@@ -229,7 +268,18 @@ export async function getRawTx(txid: string): Promise<string> {
 
 /** Broadcast a signed transaction. Returns the txid. */
 export async function pushTx(hex: string): Promise<string> {
-  let msg = "";
+  const msgs: string[] = [];
+
+  // 1. Relay — NowNodes full node first, then Blockchair, then BlockCypher.
+  try {
+    const j = await relay<{ txid: string }>({ action: "push", hex });
+    if (j?.txid) return String(j.txid);
+    msgs.push("Relay: no txid");
+  } catch (e) {
+    msgs.push(e instanceof Error ? e.message : String(e));
+  }
+
+  // 2. Blockchair direct.
   try {
     const r = await fetch(`${BASE}/push/transaction`, {
       method: "POST",
@@ -238,30 +288,27 @@ export async function pushTx(hex: string): Promise<string> {
     });
     const j = await r.json().catch(() => null);
     if (r.ok && j?.data?.transaction_hash) return String(j.data.transaction_hash);
-    msg = String(j?.context?.error ?? j?.data?.error ?? `Broadcast failed (${r.status})`);
+    msgs.push(
+      String(j?.context?.error ?? j?.data?.error ?? `Broadcast failed (${r.status})`),
+    );
   } catch (e) {
-    msg = e instanceof Error ? e.message : String(e);
+    msgs.push(e instanceof Error ? e.message : String(e));
   }
+
+  // 3. BlockCypher direct.
+  try {
+    return await pushViaBlockcypher(hex);
+  } catch (e) {
+    msgs.push(e instanceof Error ? e.message : String(e));
+  }
+
+  const msg = msgs.join(" · ");
   if (/missing inputs|already spent|inputs-missingorspent/i.test(msg)) {
     throw new Error(
       "Some of these coins were already spent (likely by an earlier send that is still confirming). Wait a minute, refresh balances, then review again.",
     );
   }
-  // Second opinion from another broadcaster — via the relay (which tries
-  // Blockchair + BlockCypher server-side), then BlockCypher directly.
-  try {
-    const j = await relay<{ txid: string }>({ action: "push", hex });
-    if (j?.txid) return String(j.txid);
-  } catch (e) {
-    const m1 = e instanceof Error ? e.message : String(e);
-    msg = msg ? `${msg} · ${m1}` : m1;
-  }
-  try {
-    return await pushViaBlockcypher(hex);
-  } catch (e) {
-    const m2 = e instanceof Error ? e.message : String(e);
-    throw new Error(`${msg} · ${m2}`);
-  }
+  throw new Error(msg || "Broadcast failed");
 }
 
 export function txExplorerUrl(txid: string): string {
