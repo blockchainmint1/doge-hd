@@ -10,6 +10,13 @@ type ChangelogEntry = {
 
 const ENTRIES: ChangelogEntry[] = [
   {
+    version: "v3.4.1",
+    date: "2026-10-08",
+    changes: [
+      "Fixed \"no coins ready to spend\": the 4-hour wait now applies only to fresh mining rewards, not to ordinary transfers like your earlier consolidation sends",
+    ],
+  },
+  {
     version: "v3.4.0",
     date: "2026-10-08",
     changes: [
