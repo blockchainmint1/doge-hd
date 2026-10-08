@@ -1,6 +1,7 @@
 # Roadmap
 
 - [x] Route 100% of DOGE traffic through NowNodes (drop Blockchair/BlockCypher/SoChain)
-- [ ] Wire CoinMarketCap key in for the USD price display (restore the ≈$ line on Balances)
-- [ ] Update changelog + bump version
+- [x] Wire CoinMarketCap key in for the USD price display
+- [x] Update changelog + bump version (v3.3.0)
 - [ ] User to publish, then retry consolidation on doge.honest.money
+- [ ] If the ≈$ price doesn't show after publish, the CMC key may need re-saving for the live environment
