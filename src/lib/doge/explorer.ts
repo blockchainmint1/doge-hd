@@ -54,7 +54,11 @@ export type RawUtxo = {
   vout: number;
   value: number; // koinu
   address: string;
+  confirmations?: number;
 };
+
+/** Dogecoin requires mined coins to wait 240 blocks (~4h) before spending. */
+export const MATURITY_CONFS = 240;
 
 /** BlockCypher UTXOs — accounts for spends still waiting in the mempool. */
 async function utxosFromBlockcypher(address: string): Promise<RawUtxo[]> {
@@ -63,7 +67,7 @@ async function utxosFromBlockcypher(address: string): Promise<RawUtxo[]> {
   );
   if (!r.ok) throw new Error(`BlockCypher UTXO lookup failed (${r.status})`);
   const j = await r.json();
-  const refs: Array<{ tx_hash: string; tx_output_n: number; value: number; spent?: boolean; double_spend?: boolean }> =
+  const refs: Array<{ tx_hash: string; tx_output_n: number; value: number; confirmations?: number; spent?: boolean; double_spend?: boolean }> =
     [...(j?.txrefs ?? []), ...(j?.unconfirmed_txrefs ?? [])];
   const seen = new Set<string>();
   const out: RawUtxo[] = [];
@@ -72,7 +76,7 @@ async function utxosFromBlockcypher(address: string): Promise<RawUtxo[]> {
     const key = `${t.tx_hash}:${t.tx_output_n}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ txid: t.tx_hash, vout: Number(t.tx_output_n), value: Number(t.value), address });
+    out.push({ txid: t.tx_hash, vout: Number(t.tx_output_n), value: Number(t.value), address, confirmations: Number(t.confirmations ?? 0) });
   }
   return out;
 }
