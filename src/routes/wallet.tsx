@@ -18,6 +18,7 @@ import {
 
 import { getAddressStats, formatDoge, explorerUrl, getDogePriceUsd, type AddrStats } from "@/lib/doge/explorer";
 import { SendPanel } from "@/components/doge/send-panel";
+import { ConsolidatePanel } from "@/components/doge/consolidate-panel";
 import { SeedPanel } from "@/components/doge/seed-panel";
 import { ReceivePanel } from "@/components/doge/receive-panel";
 import { HistoryPanel } from "@/components/doge/history-panel";
@@ -506,6 +507,16 @@ function WalletPage() {
 
           <TabsContent value="send" className="mt-4">
             <SendPanel
+              seedRoot={seedRoot}
+              sources={rows
+                .filter((r) => (r.stats?.confirmed ?? 0) > 0)
+                .map((r) => ({
+                  address: r.address,
+                  path: r.path,
+                  confirmed: r.stats!.confirmed,
+                }))}
+            />
+            <ConsolidatePanel
               seedRoot={seedRoot}
               sources={rows
                 .filter((r) => (r.stats?.confirmed ?? 0) > 0)
