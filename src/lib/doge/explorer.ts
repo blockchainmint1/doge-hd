@@ -98,13 +98,52 @@ async function utxosFromBlockchair(address: string): Promise<RawUtxo[]> {
   }));
 }
 
-/** Unspent outputs for a single address. BlockCypher first (mempool-aware),
- *  Blockchair as a fallback. */
+/** Server-side relay (src/routes/api/public/doge/proxy.ts). BlockCypher and
+ *  SoChain don't send CORS headers, so the browser can't call them directly —
+ *  the relay fetches them server-side where CORS doesn't apply. */
+async function relay<T>(body: Record<string, string>): Promise<T> {
+  const r = await fetch("/api/public/doge/proxy", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(String(j?.error ?? `Relay failed (${r.status})`));
+  return j as T;
+}
+
+type BlockcypherAddrJson = {
+  txrefs?: Array<{ tx_hash: string; tx_output_n: number; value: number; confirmations?: number; spent?: boolean; double_spend?: boolean }>;
+  unconfirmed_txrefs?: Array<{ tx_hash: string; tx_output_n: number; value: number; confirmations?: number; spent?: boolean; double_spend?: boolean }>;
+};
+
+function parseBlockcypherUtxos(j: BlockcypherAddrJson, address: string): RawUtxo[] {
+  const refs = [...(j?.txrefs ?? []), ...(j?.unconfirmed_txrefs ?? [])];
+  const seen = new Set<string>();
+  const out: RawUtxo[] = [];
+  for (const t of refs) {
+    if (t.tx_output_n < 0 || t.spent || t.double_spend) continue;
+    const key = `${t.tx_hash}:${t.tx_output_n}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ txid: t.tx_hash, vout: Number(t.tx_output_n), value: Number(t.value), address, confirmations: Number(t.confirmations ?? 0) });
+  }
+  return out;
+}
+
+/** Unspent outputs for a single address. BlockCypher first (mempool-aware)
+ *  — directly, or via the server relay when the browser is blocked —
+ *  with Blockchair as a fallback. */
 export async function getUtxos(address: string): Promise<RawUtxo[]> {
   try {
     return await utxosFromBlockcypher(address);
   } catch {
-    return await utxosFromBlockchair(address);
+    try {
+      const j = await relay<BlockcypherAddrJson>({ action: "utxos", address });
+      return parseBlockcypherUtxos(j, address);
+    } catch {
+      return await utxosFromBlockchair(address);
+    }
   }
 }
 
@@ -165,9 +204,14 @@ async function rawFromSochain(txid: string): Promise<string> {
 export async function getRawTx(txid: string): Promise<string> {
   const hit = rawTxCache.get(txid);
   if (hit) return hit;
+  const viaRelay = async () => {
+    const j = await relay<{ hex: string }>({ action: "rawTx", txid });
+    if (!j?.hex) throw new Error("Relay: no hex");
+    return String(j.hex);
+  };
   let lastErr: unknown;
   for (let attempt = 0; attempt < 6; attempt++) {
-    for (const src of [rawFromBlockchair, rawFromBlockcypher, rawFromSochain]) {
+    for (const src of [rawFromBlockchair, viaRelay, rawFromBlockcypher, rawFromSochain]) {
       try {
         const hex = await src(txid);
         rawTxCache.set(txid, hex);
@@ -203,7 +247,15 @@ export async function pushTx(hex: string): Promise<string> {
       "Some of these coins were already spent (likely by an earlier send that is still confirming). Wait a minute, refresh balances, then review again.",
     );
   }
-  // Second opinion from another broadcaster.
+  // Second opinion from another broadcaster — via the relay (which tries
+  // Blockchair + BlockCypher server-side), then BlockCypher directly.
+  try {
+    const j = await relay<{ txid: string }>({ action: "push", hex });
+    if (j?.txid) return String(j.txid);
+  } catch (e) {
+    const m1 = e instanceof Error ? e.message : String(e);
+    msg = msg ? `${msg} · ${m1}` : m1;
+  }
   try {
     return await pushViaBlockcypher(hex);
   } catch (e) {
