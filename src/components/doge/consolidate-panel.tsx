@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { HDKey } from "@scure/bip32";
 import { toast } from "sonner";
 import { ExternalLink, Layers, Loader2, Square } from "lucide-react";
@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import {
   MATURITY_CONFS,
   formatDoge,
+  getFeeRateDogePerKb,
   getRawTx,
   getUtxos,
   pushTx,
@@ -47,6 +48,19 @@ export function ConsolidatePanel({
   const [batch, setBatch] = useState(seedRoot ? "100" : "25");
   const [feeDoge, setFeeDoge] = useState("1");
   const [running, setRunning] = useState(false);
+
+  // Pre-fill the fee with the node's own recommendation (unless the user
+  // already typed something).
+  useEffect(() => {
+    let cancelled = false;
+    getFeeRateDogePerKb().then((rate) => {
+      if (cancelled || !rate) return;
+      setFeeDoge((cur) => (cur === "1" || cur === "" ? String(rate) : cur));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [status, setStatus] = useState("");
   const [done, setDone] = useState<Done[]>([]);
   const stopRef = useRef(false);

@@ -5,7 +5,7 @@ import { base58 } from "@scure/base";
 import { sha256 } from "@noble/hashes/sha2.js";
 
 export const DUST_KOINU = 1_000_000; // 0.01 DOGE
-export const DEFAULT_FEE_PER_KB = 100_000_000; // 1 DOGE / kB (koinu)
+export const DEFAULT_FEE_PER_KB = 50_000_000; // 0.5 DOGE / kB (koinu) — fallback if the node's estimate is unavailable
 
 export type Utxo = {
   txid: string;

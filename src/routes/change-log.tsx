@@ -10,6 +10,13 @@ type ChangelogEntry = {
 
 const ENTRIES: ChangelogEntry[] = [
   {
+    version: "v3.4.0",
+    date: "2026-10-08",
+    changes: [
+      "The Send and Consolidate screens now pre-fill the fee with your node's own recommendation (currently ~0.5 DOGE per kB) instead of a hardcoded 1 DOGE — you can still type any fee you like",
+    ],
+  },
+  {
     version: "v3.3.1",
     date: "2026-10-08",
     changes: [

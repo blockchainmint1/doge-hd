@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { ExternalLink, Loader2, Send } from "lucide-react";
 
 import type { HDKey } from "@scure/bip32";
-import { MATURITY_CONFS, formatDoge, getUtxos, getRawTx, pushTx, txExplorerUrl } from "@/lib/doge/explorer";
+import { MATURITY_CONFS, formatDoge, getUtxos, getRawTx, getFeeRateDogePerKb, pushTx, txExplorerUrl } from "@/lib/doge/explorer";
 import { signDogeTransaction } from "@/lib/doge/ledger-btc";
 import { signWithSeed } from "@/lib/doge/seed";
 import {
@@ -53,6 +53,19 @@ export function SendPanel({
   const [sendMax, setSendMax] = useState(false);
   const [feeDoge, setFeeDoge] = useState("1");
   const [maxInputs, setMaxInputs] = useState("25");
+
+  // Pre-fill the fee with the node's own recommendation (unless the user
+  // already typed something).
+  useEffect(() => {
+    let cancelled = false;
+    getFeeRateDogePerKb().then((rate) => {
+      if (cancelled || !rate) return;
+      setFeeDoge((cur) => (cur === "1" || cur === "" ? String(rate) : cur));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [building, setBuilding] = useState(false);
   const [sending, setSending] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
