@@ -123,6 +123,10 @@ async function pushViaBlockcypher(hex: string): Promise<string> {
 }
 
 const rawTxCache = new Map<string, string>();
+/** Seed the cache with a tx we just signed, so chained spends can reference it. */
+export function rememberRawTx(txid: string, hex: string) {
+  rawTxCache.set(txid, hex);
+}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
