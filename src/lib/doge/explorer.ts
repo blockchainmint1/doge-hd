@@ -56,8 +56,28 @@ export type RawUtxo = {
   address: string;
 };
 
-/** Unspent outputs for a single address (newest 100). */
-export async function getUtxos(address: string): Promise<RawUtxo[]> {
+/** BlockCypher UTXOs — accounts for spends still waiting in the mempool. */
+async function utxosFromBlockcypher(address: string): Promise<RawUtxo[]> {
+  const r = await fetch(
+    `https://api.blockcypher.com/v1/doge/main/addrs/${address}?unspentOnly=true&includeScript=false&limit=2000`,
+  );
+  if (!r.ok) throw new Error(`BlockCypher UTXO lookup failed (${r.status})`);
+  const j = await r.json();
+  const refs: Array<{ tx_hash: string; tx_output_n: number; value: number; spent?: boolean; double_spend?: boolean }> =
+    [...(j?.txrefs ?? []), ...(j?.unconfirmed_txrefs ?? [])];
+  const seen = new Set<string>();
+  const out: RawUtxo[] = [];
+  for (const t of refs) {
+    if (t.tx_output_n < 0 || t.spent || t.double_spend) continue;
+    const key = `${t.tx_hash}:${t.tx_output_n}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ txid: t.tx_hash, vout: Number(t.tx_output_n), value: Number(t.value), address });
+  }
+  return out;
+}
+
+async function utxosFromBlockchair(address: string): Promise<RawUtxo[]> {
   const q = `recipient(${address}),is_spent(false)`;
   const r = await fetch(
     `${BASE}/outputs?q=${encodeURIComponent(q)}&limit=100&s=value(desc)`,
@@ -72,6 +92,30 @@ export async function getUtxos(address: string): Promise<RawUtxo[]> {
     value: Number(o.value),
     address,
   }));
+}
+
+/** Unspent outputs for a single address. BlockCypher first (mempool-aware),
+ *  Blockchair as a fallback. */
+export async function getUtxos(address: string): Promise<RawUtxo[]> {
+  try {
+    return await utxosFromBlockcypher(address);
+  } catch {
+    return await utxosFromBlockchair(address);
+  }
+}
+
+/** Broadcast via BlockCypher (fallback). */
+async function pushViaBlockcypher(hex: string): Promise<string> {
+  const r = await fetch("https://api.blockcypher.com/v1/doge/main/txs/push", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ tx: hex }),
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(String(j?.error ?? `BlockCypher broadcast failed (${r.status})`));
+  const txid = j?.tx?.hash;
+  if (!txid) throw new Error("BlockCypher returned no transaction id");
+  return String(txid);
 }
 
 const rawTxCache = new Map<string, string>();
@@ -123,19 +167,31 @@ export async function getRawTx(txid: string): Promise<string> {
 
 /** Broadcast a signed transaction. Returns the txid. */
 export async function pushTx(hex: string): Promise<string> {
-  const r = await fetch(`${BASE}/push/transaction`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ data: hex }).toString(),
-  });
-  const j = await r.json().catch(() => null);
-  if (!r.ok) {
-    const msg = j?.context?.error ?? j?.data?.error ?? `Broadcast failed (${r.status})`;
-    throw new Error(String(msg));
+  let msg = "";
+  try {
+    const r = await fetch(`${BASE}/push/transaction`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ data: hex }).toString(),
+    });
+    const j = await r.json().catch(() => null);
+    if (r.ok && j?.data?.transaction_hash) return String(j.data.transaction_hash);
+    msg = String(j?.context?.error ?? j?.data?.error ?? `Broadcast failed (${r.status})`);
+  } catch (e) {
+    msg = e instanceof Error ? e.message : String(e);
   }
-  const txid: string | undefined = j?.data?.transaction_hash;
-  if (!txid) throw new Error("Broadcast returned no transaction id");
-  return txid;
+  if (/missing inputs|already spent|inputs-missingorspent/i.test(msg)) {
+    throw new Error(
+      "Some of these coins were already spent (likely by an earlier send that is still confirming). Wait a minute, refresh balances, then review again.",
+    );
+  }
+  // Second opinion from another broadcaster.
+  try {
+    return await pushViaBlockcypher(hex);
+  } catch (e) {
+    const m2 = e instanceof Error ? e.message : String(e);
+    throw new Error(`${msg} · ${m2}`);
+  }
 }
 
 export function txExplorerUrl(txid: string): string {
