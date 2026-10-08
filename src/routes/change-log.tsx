@@ -10,6 +10,13 @@ type ChangelogEntry = {
 
 const ENTRIES: ChangelogEntry[] = [
   {
+    version: "v3.2.1",
+    date: "2026-10-08",
+    changes: [
+      "Fixed the \"already spent\" send/consolidate error: every coin list is now double-checked against your own Dogecoin full node, so coins the explorers still show but were already spent get skipped",
+    ],
+  },
+  {
     version: "v3.2.0",
     date: "2026-10-08",
     changes: [
