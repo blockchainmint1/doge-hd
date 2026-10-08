@@ -98,13 +98,52 @@ async function utxosFromBlockchair(address: string): Promise<RawUtxo[]> {
   }));
 }
 
-/** Unspent outputs for a single address. BlockCypher first (mempool-aware),
- *  Blockchair as a fallback. */
+/** Server-side relay (src/routes/api/public/doge/proxy.ts). BlockCypher and
+ *  SoChain don't send CORS headers, so the browser can't call them directly —
+ *  the relay fetches them server-side where CORS doesn't apply. */
+async function relay<T>(body: Record<string, string>): Promise<T> {
+  const r = await fetch("/api/public/doge/proxy", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(String(j?.error ?? `Relay failed (${r.status})`));
+  return j as T;
+}
+
+type BlockcypherAddrJson = {
+  txrefs?: Array<{ tx_hash: string; tx_output_n: number; value: number; confirmations?: number; spent?: boolean; double_spend?: boolean }>;
+  unconfirmed_txrefs?: Array<{ tx_hash: string; tx_output_n: number; value: number; confirmations?: number; spent?: boolean; double_spend?: boolean }>;
+};
+
+function parseBlockcypherUtxos(j: BlockcypherAddrJson, address: string): RawUtxo[] {
+  const refs = [...(j?.txrefs ?? []), ...(j?.unconfirmed_txrefs ?? [])];
+  const seen = new Set<string>();
+  const out: RawUtxo[] = [];
+  for (const t of refs) {
+    if (t.tx_output_n < 0 || t.spent || t.double_spend) continue;
+    const key = `${t.tx_hash}:${t.tx_output_n}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ txid: t.tx_hash, vout: Number(t.tx_output_n), value: Number(t.value), address, confirmations: Number(t.confirmations ?? 0) });
+  }
+  return out;
+}
+
+/** Unspent outputs for a single address. BlockCypher first (mempool-aware)
+ *  — directly, or via the server relay when the browser is blocked —
+ *  with Blockchair as a fallback. */
 export async function getUtxos(address: string): Promise<RawUtxo[]> {
   try {
     return await utxosFromBlockcypher(address);
   } catch {
-    return await utxosFromBlockchair(address);
+    try {
+      const j = await relay<BlockcypherAddrJson>({ action: "utxos", address });
+      return parseBlockcypherUtxos(j, address);
+    } catch {
+      return await utxosFromBlockchair(address);
+    }
   }
 }
 
