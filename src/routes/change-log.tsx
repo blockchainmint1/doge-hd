@@ -10,12 +10,52 @@ type ChangelogEntry = {
 
 const ENTRIES: ChangelogEntry[] = [
   {
+    version: "v3.0.0",
+    date: "2026-10-08",
+    changes: [
+      "Consolidate everything: merges many small mining payouts into one large coin, batching smallest-first and chaining rounds until a single output is left",
+      "\"Max inputs per transaction\" control (default 25) so large sends split into repeatable batches instead of one huge transaction",
+      "Newly mined coins are held back until 240 confirmations (~4 hours), with a notice showing how much is still maturing",
+      "Coin lookups now try three explorer services and retry through brief network hiccups instead of stopping a run",
+      "Broadcast falls back to a second network if the first rejects the transaction, and spent coins are filtered out before signing",
+      "Security packages updated; dependency scan now clean",
+    ],
+  },
+  {
+    version: "v2.9.0",
+    date: "2026-10-07",
+    changes: [
+      "Wallet rebuilt as tabs: Balances, Receive, Send and History",
+      "Receive tab shows your first unused address with a QR code and an optional amount or label",
+      "History tab lists incoming and outgoing payments with links to the explorer",
+      "Balance shown in US dollars alongside the DOGE amount",
+      "Homepage gained an \"Import a seed phrase\" shortcut",
+    ],
+  },
+  {
+    version: "v2.8.0",
+    date: "2026-10-07",
+    changes: [
+      "Sign with a seed phrase instead of a Ledger — the phrase stays in the tab and is never saved anywhere",
+      "Reveal the WIF (private import key) for any address derived from an imported seed",
+      "Seed mode signs whole batches hands-free, so consolidation runs without a button press per coin",
+    ],
+  },
+  {
+    version: "v2.7.0",
+    date: "2026-10-07",
+    changes: [
+      "Send DOGE from here: pick a recipient, use max, adjust the fee, and choose which coins to spend",
+      "Review, sign on the Ledger, and broadcast in one flow; change returns to your own change addresses",
+      "Switched balance and transaction lookups from Trezor blockbook to Blockchair with BlockCypher as backup",
+    ],
+  },
+  {
     version: "v2.1.0",
     date: "2026-07-19",
     changes: [
-      "Pivoted the app from Litecoin to Dogecoin — now a read-only DOGE Ledger reader",
+      "Pivoted the app from Litecoin to Dogecoin — reads DOGE held on a Ledger device",
       "Ledger over WebHID with the Dogecoin app: legacy P2PKH addresses (BIP44, coin type 3)",
-      "Live balances and tx counts via the public Trezor blockbook (doge1.trezor.io)",
       "Verify any derived address on-device before sharing",
       "Deep Scan walks accounts 0–4, both receive and change chains, with gap limit 20",
     ],
