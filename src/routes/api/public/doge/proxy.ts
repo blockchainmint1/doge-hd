@@ -10,7 +10,7 @@ const ADDR_RE = /^[D9A][1-9A-HJ-NP-Za-km-z]{25,34}$/;
 const HEX_RE = /^[0-9a-fA-F]+$/;
 
 const RPC_URL = "https://doge.nownodes.io/";
-const BLOCKBOOK = "https://doge-blockbook.nownodes.io";
+const BLOCKBOOK = "https://dogebook.nownodes.io";
 
 /** NowNodes JSON-RPC (full node). */
 async function rpc<T>(
