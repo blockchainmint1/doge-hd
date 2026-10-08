@@ -76,18 +76,49 @@ export async function getUtxos(address: string): Promise<RawUtxo[]> {
 
 const rawTxCache = new Map<string, string>();
 
-/** Full raw hex of a transaction — Ledger needs every parent tx in full. */
-export async function getRawTx(txid: string): Promise<string> {
-  const hit = rawTxCache.get(txid);
-  if (hit) return hit;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function rawFromBlockchair(txid: string): Promise<string> {
   const r = await fetch(`${BASE}/raw/transaction/${txid}`);
-  if (!r.ok) throw new Error(`Raw tx lookup failed (${r.status})`);
+  if (!r.ok) throw new Error(`Blockchair ${r.status}`);
   const j = await r.json();
   const hex: string | undefined =
     j?.data?.[txid]?.raw_transaction ?? j?.data?.[txid]?.decoded_raw_transaction?.hex;
-  if (!hex) throw new Error(`No raw hex for ${txid.slice(0, 12)}…`);
-  rawTxCache.set(txid, hex);
+  if (!hex) throw new Error("Blockchair: no hex");
   return hex;
+}
+
+async function rawFromBlockcypher(txid: string): Promise<string> {
+  const r = await fetch(
+    `https://api.blockcypher.com/v1/doge/main/txs/${txid}?includeHex=true&limit=1`,
+  );
+  if (!r.ok) throw new Error(`BlockCypher ${r.status}`);
+  const j = await r.json();
+  if (!j?.hex) throw new Error("BlockCypher: no hex");
+  return String(j.hex);
+}
+
+/** Full raw hex of a transaction — Ledger needs every parent tx in full.
+ *  Tries Blockchair, falls back to BlockCypher, retries with backoff on rate limits. */
+export async function getRawTx(txid: string): Promise<string> {
+  const hit = rawTxCache.get(txid);
+  if (hit) return hit;
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    for (const src of [rawFromBlockchair, rawFromBlockcypher]) {
+      try {
+        const hex = await src(txid);
+        rawTxCache.set(txid, hex);
+        return hex;
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    await sleep(1500 * 2 ** attempt);
+  }
+  throw new Error(
+    `Raw tx lookup failed for ${txid.slice(0, 12)}… (${lastErr instanceof Error ? lastErr.message : String(lastErr)})`,
+  );
 }
 
 /** Broadcast a signed transaction. Returns the txid. */

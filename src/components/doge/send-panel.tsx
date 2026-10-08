@@ -52,6 +52,7 @@ export function SendPanel({
   const [amount, setAmount] = useState("");
   const [sendMax, setSendMax] = useState(false);
   const [feeDoge, setFeeDoge] = useState("1");
+  const [maxInputs, setMaxInputs] = useState("25");
   const [building, setBuilding] = useState(false);
   const [sending, setSending] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -92,7 +93,14 @@ export function SendPanel({
       }
       if (utxos.length === 0) throw new Error("No spendable outputs found");
 
-      const sel = selectCoins(utxos, wanted, feePerKb(), sendMax);
+      const cap = Math.max(1, Math.min(200, Math.floor(Number(maxInputs) || 25)));
+      const pool = [...utxos].sort((a, b) => b.value - a.value).slice(0, cap);
+      if (utxos.length > cap) {
+        toast.info(
+          `Using the ${cap} largest of ${utxos.length} outputs. Send again to move the rest.`,
+        );
+      }
+      const sel = selectCoins(pool, wanted, feePerKb(), sendMax);
 
       // Change returns to the address that funded the largest input.
       const changeSource = sel.inputs[0];
@@ -132,11 +140,18 @@ export function SendPanel({
           outputs: draft.outputs,
         });
       } else {
-        toast.info("Fetching parent transactions…");
         const inputs = [];
-        for (const u of draft.inputs) {
-          const rawTxHex = await getRawTx(u.txid);
-          inputs.push({ rawTxHex, vout: u.vout, path: u.path.replace(/^m\//, "") });
+        const tid = toast.loading(`Fetching parent transactions 0/${draft.inputs.length}…`);
+        try {
+          for (let i = 0; i < draft.inputs.length; i++) {
+            const u = draft.inputs[i];
+            const rawTxHex = await getRawTx(u.txid);
+            inputs.push({ rawTxHex, vout: u.vout, path: u.path.replace(/^m\//, "") });
+            toast.loading(`Fetching parent transactions ${i + 1}/${draft.inputs.length}…`, { id: tid });
+            await new Promise((r) => setTimeout(r, 400));
+          }
+        } finally {
+          toast.dismiss(tid);
         }
 
         toast.info("Confirm each input on your Ledger…");
@@ -230,6 +245,21 @@ export function SendPanel({
           />
           <p className="mt-2 text-xs text-muted-foreground">
             1 DOGE/kB is the common wallet default.
+          </p>
+        </div>
+
+        <div>
+          <Label htmlFor="maxin" className="font-mono text-xs uppercase tracking-widest">
+            Max inputs per transaction
+          </Label>
+          <Input
+            id="maxin"
+            value={maxInputs}
+            onChange={(e) => setMaxInputs(e.target.value)}
+            className="mt-2 font-mono"
+          />
+          <p className="mt-2 text-xs text-muted-foreground">
+            Lumps up to this many mining payouts into one send (largest first). 25 is a safe batch; repeat to sweep the rest.
           </p>
         </div>
       </div>
