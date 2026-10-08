@@ -252,6 +252,26 @@ export const Route = createFileRoute("/api/public/doge/proxy")({
               }
               return Response.json({ results });
             }
+            // Current DOGE price in USD, from CoinMarketCap.
+            case "price": {
+              const cmc = process.env.CMC_API_KEY ?? "";
+              if (!cmc) {
+                return Response.json({ error: "CMC key is not configured" }, { status: 502 });
+              }
+              const r = await fetch(
+                "https://pro-api.coinmarketcap.com/v2/cryptocurrency/quotes/latest?symbol=DOGE",
+                { headers: { "X-CMC_PRO_API_KEY": cmc } },
+              );
+              if (!r.ok) throw new Error(`CoinMarketCap ${r.status}`);
+              const j = await r.json();
+              const rows = j?.data?.DOGE;
+              const row = Array.isArray(rows) ? rows[0] : rows;
+              const price = Number(row?.quote?.USD?.price ?? 0);
+              if (!Number.isFinite(price) || price <= 0) {
+                return Response.json({ error: "No price available" }, { status: 502 });
+              }
+              return Response.json({ price });
+            }
             // Recommended fee in DOGE per kB, from the node's own estimator.
             case "feeRate": {
               const res = await rpc<{ feerate?: number } | null>(

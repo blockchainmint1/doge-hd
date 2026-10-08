@@ -61,6 +61,17 @@ export type RawUtxo = {
 /** Dogecoin requires mined coins to wait 240 blocks (~4h) before spending. */
 export const MATURITY_CONFS = 240;
 
+/** Current DOGE price in USD, via CoinMarketCap through the relay. */
+export async function getDogePriceUsd(): Promise<number | null> {
+  try {
+    const j = await relay<{ price: number }>({ action: "price" });
+    const p = Number(j?.price ?? 0);
+    return Number.isFinite(p) && p > 0 ? p : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Recommended network fee in DOGE per kB, from the node's own estimator. */
 export async function getFeeRateDogePerKb(): Promise<number | null> {
   try {
