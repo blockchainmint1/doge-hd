@@ -10,6 +10,15 @@ type ChangelogEntry = {
 
 const ENTRIES: ChangelogEntry[] = [
   {
+    version: "v3.2.0",
+    date: "2026-10-08",
+    changes: [
+      "Transaction lookups and broadcasts now go to your own Dogecoin full node (NowNodes) first, so the free-quota wall that stopped long consolidation runs no longer applies",
+      "Fixed a build setting that hid saved keys from the server — this is why the node key was never actually being used",
+      "The 240-confirmation maturity hold now works on the backup coin source too, by reading the chain height straight from the node",
+    ],
+  },
+  {
     version: "v3.1.0",
     date: "2026-10-08",
     changes: [
