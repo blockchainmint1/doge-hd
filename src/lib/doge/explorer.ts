@@ -56,6 +56,8 @@ export type RawUtxo = {
   value: number; // koinu
   address: string;
   confirmations?: number;
+  /** True only for fresh mining rewards — the only coins that must mature. */
+  coinbase?: boolean;
 };
 
 /** Dogecoin requires mined coins to wait 240 blocks (~4h) before spending. */
@@ -109,7 +111,7 @@ async function dropSpent(list: RawUtxo[]): Promise<RawUtxo[]> {
   for (let i = 0; i < list.length; i += 500) {
     const chunk = list.slice(i, i + 500);
     try {
-      const j = await relay<{ results: Array<{ txid: string; vout: number; unspent: boolean; confirmations: number }> }>(
+      const j = await relay<{ results: Array<{ txid: string; vout: number; unspent: boolean; confirmations: number; coinbase?: boolean }> }>(
         { action: "checkUnspent", outpoints: chunk.map((u) => ({ txid: u.txid, vout: u.vout })) },
       );
       const m = new Map(j.results.map((r) => [`${r.txid}:${r.vout}`, r]));
@@ -117,7 +119,7 @@ async function dropSpent(list: RawUtxo[]): Promise<RawUtxo[]> {
         const r = m.get(`${u.txid}:${u.vout}`);
         if (!r) { out.push(u); continue; }
         if (!r.unspent) continue;
-        out.push({ ...u, confirmations: r.confirmations > 0 ? r.confirmations : u.confirmations });
+        out.push({ ...u, confirmations: r.confirmations > 0 ? r.confirmations : u.confirmations, coinbase: r.coinbase === true });
       }
     } catch {
       out.push(...chunk);

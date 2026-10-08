@@ -221,7 +221,7 @@ export const Route = createFileRoute("/api/public/doge/proxy")({
                 }
                 ops.push({ txid, vout });
               }
-              const results: Array<{ txid: string; vout: number; unspent: boolean; confirmations: number }> = [];
+              const results: Array<{ txid: string; vout: number; unspent: boolean; confirmations: number; coinbase: boolean }> = [];
               for (let i = 0; i < ops.length; i += 50) {
                 const chunk = ops.slice(i, i + 50);
                 const r = await fetch(RPC_URL, {
@@ -237,7 +237,7 @@ export const Route = createFileRoute("/api/public/doge/proxy")({
                   ),
                 });
                 if (!r.ok) throw new Error(`NowNodes ${r.status}`);
-                const arr = (await r.json()) as Array<{ id: number; result: { confirmations?: number } | null; error?: unknown }>;
+                const arr = (await r.json()) as Array<{ id: number; result: { confirmations?: number; coinbase?: boolean } | null; error?: unknown }>;
                 if (!Array.isArray(arr)) throw new Error("NowNodes: bad batch reply");
                 for (const item of arr) {
                   const o = chunk[Number(item.id)];
@@ -247,6 +247,7 @@ export const Route = createFileRoute("/api/public/doge/proxy")({
                     ...o,
                     unspent: item.result != null,
                     confirmations: Number(item.result?.confirmations ?? 0),
+                    coinbase: item.result?.coinbase === true,
                   });
                 }
               }
