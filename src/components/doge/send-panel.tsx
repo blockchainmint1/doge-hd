@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { ExternalLink, Loader2, Send } from "lucide-react";
 
 import type { HDKey } from "@scure/bip32";
-import { formatDoge, getUtxos, getRawTx, pushTx, txExplorerUrl } from "@/lib/doge/explorer";
+import { MATURITY_CONFS, formatDoge, getUtxos, getRawTx, pushTx, txExplorerUrl } from "@/lib/doge/explorer";
 import { signDogeTransaction } from "@/lib/doge/ledger-btc";
 import { signWithSeed } from "@/lib/doge/seed";
 import {
@@ -85,13 +85,26 @@ export function SendPanel({
       const wanted = sendMax ? 0 : dogeToKoinu(amount);
 
       const utxos: Utxo[] = [];
+      let heldBack = 0;
+      let heldValue = 0;
       for (const s of chosen) {
         const found = await getUtxos(s.address);
         for (const u of found) {
+          // Unknown confirmations (fallback source) are treated as ready.
+          if (u.confirmations !== undefined && u.confirmations < MATURITY_CONFS) {
+            heldBack++;
+            heldValue += u.value;
+            continue;
+          }
           utxos.push({ ...u, path: s.path });
         }
       }
-      if (utxos.length === 0) throw new Error("No spendable outputs found");
+      if (heldBack > 0) {
+        toast.info(
+          `Holding back ${heldBack} new payout${heldBack === 1 ? "" : "s"} (${formatDoge(heldValue)} DOGE) — mined coins need ${MATURITY_CONFS} confirmations (~4 hours) before they can be spent.`,
+        );
+      }
+      if (utxos.length === 0) throw new Error("No coins are ready to spend yet — new mining payouts need about 4 hours.");
 
       const cap = Math.max(1, Math.min(200, Math.floor(Number(maxInputs) || 25)));
       const pool = [...utxos].sort((a, b) => b.value - a.value).slice(0, cap);
