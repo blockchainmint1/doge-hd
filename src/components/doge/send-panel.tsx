@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -6,7 +6,6 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { ExternalLink, Loader2, ScanLine, Send } from "lucide-react";
-import { useRef } from "react";
 import { buildVaultPsbt, verifySignedTx, type PreparedVaultSend, type VaultPairing } from "@/lib/vault/doge-vault";
 import { PartCollector } from "@/lib/vault/qr-parts";
 import { AnimatedQr } from "@/components/vault/animated-qr";
