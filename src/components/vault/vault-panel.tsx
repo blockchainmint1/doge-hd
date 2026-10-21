@@ -71,7 +71,7 @@ export function VaultPanel({
           );
           results.forEach(({ a, s }, i) => {
             const used = s.txCount > 0 || s.confirmed > 0 || s.unconfirmed > 0;
-            if (used || (chain === 0 && next + i < 5)) {
+            if (used || (chain === 0 && next + i < 20)) {
               onFound(a, s);
               if (used) {
                 lastUsed = next + i;
