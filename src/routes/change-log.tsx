@@ -10,6 +10,11 @@ type ChangelogEntry = {
 
 const ENTRIES: ChangelogEntry[] = [
   {
+    version: "v3.5.1",
+    date: "2026-10-21",
+    changes: ["HME Vault now always lists the first 20 receive addresses (m/44'/3'/0'/0/0–19), plus any used change addresses"],
+  },
+  {
     version: "v3.5.0",
     date: "2026-10-21",
     changes: [
