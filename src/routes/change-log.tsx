@@ -10,6 +10,14 @@ type ChangelogEntry = {
 
 const ENTRIES: ChangelogEntry[] = [
   {
+    version: "v3.5.0",
+    date: "2026-10-21",
+    changes: [
+      "HME Vault support: pair your Vault phone by QR (watch-only — public keys only) to see DOGE balances",
+      "Send with HME Vault: the wallet shows an animated QR, the Vault signs offline, you scan the signed result back, and every output is checked before anything is broadcast",
+    ],
+  },
+  {
     version: "v3.4.1",
     date: "2026-10-08",
     changes: [
