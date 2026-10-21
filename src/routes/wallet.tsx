@@ -531,7 +531,8 @@ function WalletPage() {
 
           <TabsContent value="send" className="mt-4">
             <SendPanel
-              seedRoot={seedRoot}
+              seedRoot={vaultActive ? null : seedRoot}
+              vault={vaultActive ? vault : null}
               sources={rows
                 .filter((r) => (r.stats?.confirmed ?? 0) > 0)
                 .map((r) => ({
@@ -558,6 +559,7 @@ function WalletPage() {
                   confirmed: r.stats!.confirmed,
                 }))}
             />
+            )}
           </TabsContent>
 
           <TabsContent value="history" className="mt-4">
@@ -572,8 +574,8 @@ function WalletPage() {
           <p>
             Requires desktop Chrome, Edge, Brave, or Opera over HTTPS. Install
             the Dogecoin app on your Ledger via Ledger Live and open it before
-            clicking Connect. Balances, UTXOs and broadcast go through the public
-            Blockchair API.
+            clicking Connect. Balances, coins and broadcasts go through our
+            NowNodes relay. HME Vault pairing is watch-only; the Vault signs offline by QR.
           </p>
         </div>
 
