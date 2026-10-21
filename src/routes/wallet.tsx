@@ -20,6 +20,8 @@ import { getAddressStats, formatDoge, explorerUrl, getDogePriceUsd, type AddrSta
 import { SendPanel } from "@/components/doge/send-panel";
 import { ConsolidatePanel } from "@/components/doge/consolidate-panel";
 import { SeedPanel } from "@/components/doge/seed-panel";
+import { VaultPanel } from "@/components/vault/vault-panel";
+import type { VaultPairing } from "@/lib/vault/doge-vault";
 import { ReceivePanel } from "@/components/doge/receive-panel";
 import { HistoryPanel } from "@/components/doge/history-panel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -71,6 +73,8 @@ function WalletPage() {
   const [seedRoot, setSeedRoot] = useState<HDKey | null>(null);
   const [wifs, setWifs] = useState<Record<string, string>>({});
   const [price, setPrice] = useState<number | null>(null);
+  const [vault, setVault] = useState<VaultPairing | null>(null);
+  const [vaultActive, setVaultActive] = useState(false);
 
   useEffect(() => {
     void getDogePriceUsd().then(setPrice);
@@ -111,6 +115,7 @@ function WalletPage() {
     setConnecting(true);
     setRows([]);
     setSeedRoot(null);
+    setVaultActive(false);
     try {
       toast.info("Requesting Ledger — open the Dogecoin app on your device");
       const addrs = await getDogeAddresses(count, accountIndex, 0);
@@ -153,6 +158,7 @@ function WalletPage() {
     setDeepScanning(true);
     setRows([]);
     setSeedRoot(null);
+    setVaultActive(false);
     setDeepProgress("Opening Ledger…");
     const GAP_LIMIT = 20;
     const MAX_ACCOUNTS = 5;
@@ -335,8 +341,24 @@ function WalletPage() {
 
         <div ref={seedRef} className="mt-6">
           <SeedPanel
-            onReset={() => { setRows([]); setWifs({}); }}
+            onReset={() => { setRows([]); setWifs({}); setVaultActive(false); }}
             onRoot={(r) => setSeedRoot(r)}
+            onFound={(addr, stats) =>
+              setRows((prev) => {
+                if (prev.some((p) => p.path === addr.path)) return prev;
+                const next = [...prev, { ...addr, stats } as Row];
+                next.sort((a, b) => a.path.localeCompare(b.path));
+                return next;
+              })
+            }
+          />
+        </div>
+
+        <div className="mt-6">
+          <VaultPanel
+            pairing={vault}
+            onChange={(p) => { setVault(p); if (!p) setVaultActive(false); }}
+            onReset={() => { setRows([]); setWifs({}); setSeedRoot(null); setVaultActive(true); }}
             onFound={(addr, stats) =>
               setRows((prev) => {
                 if (prev.some((p) => p.path === addr.path)) return prev;
@@ -509,7 +531,8 @@ function WalletPage() {
 
           <TabsContent value="send" className="mt-4">
             <SendPanel
-              seedRoot={seedRoot}
+              seedRoot={vaultActive ? null : seedRoot}
+              vault={vaultActive ? vault : null}
               sources={rows
                 .filter((r) => (r.stats?.confirmed ?? 0) > 0)
                 .map((r) => ({
@@ -518,6 +541,14 @@ function WalletPage() {
                   confirmed: r.stats!.confirmed,
                 }))}
             />
+            {vaultActive ? (
+              <Card className="mt-6 p-4 sm:p-6">
+                <p className="text-xs text-muted-foreground">
+                  Consolidating with HME Vault: use Send above with “Send everything” to your own address — each
+                  batch is one Vault QR signature.
+                </p>
+              </Card>
+            ) : (
             <ConsolidatePanel
               seedRoot={seedRoot}
               sources={rows
@@ -528,6 +559,7 @@ function WalletPage() {
                   confirmed: r.stats!.confirmed,
                 }))}
             />
+            )}
           </TabsContent>
 
           <TabsContent value="history" className="mt-4">
@@ -542,8 +574,8 @@ function WalletPage() {
           <p>
             Requires desktop Chrome, Edge, Brave, or Opera over HTTPS. Install
             the Dogecoin app on your Ledger via Ledger Live and open it before
-            clicking Connect. Balances, UTXOs and broadcast go through the public
-            Blockchair API.
+            clicking Connect. Balances, coins and broadcasts go through our
+            NowNodes relay. HME Vault pairing is watch-only; the Vault signs offline by QR.
           </p>
         </div>
 

@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { ExternalLink, Loader2, Send } from "lucide-react";
+import { ExternalLink, Loader2, ScanLine, Send } from "lucide-react";
+import { buildVaultPsbt, verifySignedTx, type PreparedVaultSend, type VaultPairing } from "@/lib/vault/doge-vault";
+import { PartCollector } from "@/lib/vault/qr-parts";
+import { AnimatedQr } from "@/components/vault/animated-qr";
+import { QrScanDialog } from "@/components/vault/qr-scan-dialog";
 
 import type { HDKey } from "@scure/bip32";
 import { MATURITY_CONFS, formatDoge, getUtxos, getRawTx, getFeeRateDogePerKb, pushTx, txExplorerUrl } from "@/lib/doge/explorer";
@@ -31,17 +35,23 @@ export type SendSource = {
 
 type Draft = Selection & {
   outputScriptHex: string;
-  outputs: TxOutput[];
+  outputs: (TxOutput & { address: string })[];
   changeAddress?: string;
 };
 
 export function SendPanel({
   sources,
   seedRoot,
+  vault,
 }: {
   sources: SendSource[];
   seedRoot?: HDKey | null;
+  vault?: VaultPairing | null;
 }) {
+  const [prepared, setPrepared] = useState<PreparedVaultSend | null>(null);
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scanStatus, setScanStatus] = useState("");
+  const collector = useRef(new PartCollector());
   const fundable = useMemo(
     () => sources.filter((s) => s.confirmed > 0),
     [sources],
@@ -90,6 +100,7 @@ export function SendPanel({
   async function build() {
     setBuilding(true);
     setDraft(null);
+    setPrepared(null);
     setTxid(null);
     try {
       if (!isValidDogeAddress(to)) throw new Error("Enter a valid Dogecoin address");
@@ -130,9 +141,10 @@ export function SendPanel({
 
       // Change returns to the address that funded the largest input.
       const changeSource = sel.inputs[0];
-      const outputs = [{ scriptHex: addressToScriptHex(to), value: sel.amount }];
+      const outputs = [{ address: to.trim(), scriptHex: addressToScriptHex(to), value: sel.amount }];
       if (sel.change > 0) {
         outputs.push({
+          address: changeSource.address,
           scriptHex: addressToScriptHex(changeSource.address),
           value: sel.change,
         });
@@ -157,6 +169,22 @@ export function SendPanel({
     setSending(true);
     try {
       let signed: string;
+
+      if (vault) {
+        const tid = toast.loading(`Preparing Vault QR 0/${draft.inputs.length}…`);
+        try {
+          const p = await buildVaultPsbt({
+            pairing: vault,
+            inputs: draft.inputs,
+            outputs: draft.outputs,
+            onProgress: (d, t) => toast.loading(`Preparing Vault QR ${d}/${t}…`, { id: tid }),
+          });
+          setPrepared(p);
+        } finally {
+          toast.dismiss(tid);
+        }
+        return;
+      }
 
       if (seedRoot) {
         toast.info("Signing locally with your seed…");
@@ -199,6 +227,32 @@ export function SendPanel({
       toast.error(`Send failed: ${e instanceof Error ? e.message : String(e)}`);
       // eslint-disable-next-line no-console
       console.error("[doge-send]", e);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function onSignedScan(code: string) {
+    if (!prepared || sending) return;
+    try {
+      const full = collector.current.add(code.trim());
+      if (full === null) {
+        const { have, total } = collector.current.progress;
+        setScanStatus(`Got part ${have} of ${total} — keep scanning…`);
+        return;
+      }
+      const { hex } = verifySignedTx(full, prepared);
+      setScanOpen(false);
+      setSending(true);
+      const id = await pushTx(hex);
+      setTxid(id);
+      setPrepared(null);
+      setDraft(null);
+      toast.success("Transaction broadcast");
+    } catch (e) {
+      collector.current = new PartCollector();
+      setScanStatus("");
+      toast.error(e instanceof Error ? e.message : String(e));
     } finally {
       setSending(false);
     }
@@ -372,8 +426,38 @@ export function SendPanel({
               </div>
             )}
           </dl>
+          {prepared ? (
+            <div className="mt-4 border-t border-border/60 pt-4">
+              <p className="font-mono text-xs uppercase tracking-widest text-primary">Sign on HME Vault</p>
+              <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
+                <li>On your Vault phone open <b>Sign</b>, choose <b>Dogecoin (DOGE)</b>, and scan this QR.</li>
+                <li>Check the amount and address on the Vault, then approve.</li>
+                <li>Click <b>Scan signed transaction</b> below and scan the QR the Vault shows.</li>
+              </ol>
+              <div className="mt-4 flex justify-center">
+                <AnimatedQr text={prepared.psbtBase64} />
+              </div>
+              <Button
+                className="mt-4 font-mono"
+                disabled={sending}
+                onClick={() => { collector.current = new PartCollector(); setScanStatus(""); setScanOpen(true); }}
+              >
+                {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ScanLine className="mr-2 h-4 w-4" />}
+                {sending ? "Broadcasting…" : "Scan signed transaction"}
+              </Button>
+              <QrScanDialog
+                open={scanOpen}
+                title="Scan signed transaction"
+                status={scanStatus || undefined}
+                onClose={() => setScanOpen(false)}
+                onScan={onSignedScan}
+              />
+            </div>
+          ) : (<>
           <p className="mt-3 text-xs text-muted-foreground">
-            {seedRoot
+            {vault
+              ? "We'll show a QR for your HME Vault to sign offline. Nothing is broadcast until we've checked the signed result."
+              : seedRoot
               ? "Signed locally with the imported seed — no device confirmation needed."
               : "Your Ledger will ask you to confirm the amount and recipient. Each input is signed separately, so a multi-input send takes several confirmations."}
           </p>
@@ -389,10 +473,11 @@ export function SendPanel({
             ) : (
               <>
                 <Send className="mr-2 h-4 w-4" />{" "}
-                {seedRoot ? "Sign with seed & broadcast" : "Sign on Ledger & broadcast"}
+                {vault ? "Create Vault QR" : seedRoot ? "Sign with seed & broadcast" : "Sign on Ledger & broadcast"}
               </>
             )}
           </Button>
+          </>)}
         </div>
       )}
 

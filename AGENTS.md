@@ -4,3 +4,4 @@
 - Read project secrets only inside a server-only boundary — a server route handler or a `createServerFn` `.handler()` body — never at module scope, so values can't reach the browser bundle.
 - Route Dogecoin explorer traffic (raw transactions, unspent coins, broadcasts) through the server relay at `src/routes/api/public/doge/proxy.ts` first: browsers on this domain can't reach the CORS-blocked services, and Blockchair's free quota runs out mid-run; the relay answers from the NowNodes full node before falling back.
 - Keep the relay's inputs strictly validated (txid, address and hex patterns with size caps) because `/api/public/*` bypasses site authentication.
+- HME Vault (DOGE) support lives in `src/lib/vault/` + `src/components/vault/`; QR framing (`qr-parts.ts`) is copied unchanged from LTC Wallet so it stays byte-compatible with the Vault — never edit it locally.
