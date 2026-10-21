@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
-import { toParts } from "@/lib/ltc/qr-parts";
+import { toParts } from "@/lib/vault/qr-parts";
 
 /** Static QR for short payloads; cycles HMQR2 frames (~700ms) for long ones. */
 export function AnimatedQr({ text, size = 280 }: { text: string; size?: number }) {
