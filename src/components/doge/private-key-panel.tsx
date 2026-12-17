@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { Camera } from "lucide-react";
+import { QrScanDialog } from "@/components/vault/qr-scan-dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -17,6 +19,8 @@ export function PrivateKeyPanel({ activeKey, onImport, onStats, onError, onClear
   const [compressed, setCompressed] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scanStatus, setScanStatus] = useState("");
   const generation = useRef(0);
 
   async function load() {
@@ -51,11 +55,28 @@ export function PrivateKeyPanel({ activeKey, onImport, onStats, onError, onClear
         </label>
         <div className="flex flex-wrap gap-3">
           <Button onClick={load} disabled={busy || !value.trim()} className="font-mono">{busy ? "Loading private-key balance…" : "Import private key"}</Button>
+          <Button variant="outline" disabled={busy} onClick={() => { setScanStatus(""); setScanning(true); }} className="font-mono"><Camera className="mr-2 h-4 w-4" aria-hidden="true" />Scan private-key QR</Button>
           <Button variant="ghost" onClick={() => { generation.current++; setValue(""); setError(""); setBusy(false); onClear(); }}>Clear private key</Button>
         </div>
+        <p className="text-xs text-muted-foreground">Scan a QR containing a Dogecoin WIF or hex private key, then click Import private key. Camera scanning happens on this device only.</p>
         {activeKey && <p className="break-all font-mono text-sm">Imported address: {activeKey.address}</p>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
+      <QrScanDialog
+        open={scanning}
+        title="Scan private-key QR"
+        status={scanStatus || "Point the camera at a Dogecoin private-key QR (WIF or hex)."}
+        onClose={() => { setScanning(false); setScanStatus(""); }}
+        onScan={(text) => {
+          const keyText = text.trim();
+          try { importPrivateKey(keyText, compressed); }
+          catch { setScanStatus("This QR is not a valid Dogecoin private key. Scan a WIF or hex key, not an address or recovery phrase."); return; }
+          setValue(keyText);
+          setError("");
+          setScanning(false);
+          setScanStatus("");
+        }}
+      />
     </Card>
   );
 }
