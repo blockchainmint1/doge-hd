@@ -5,9 +5,9 @@ export const Route = createFileRoute("/privacy")({
   head: () => ({
     meta: [
       { title: "Privacy — DOGE Ledger Reader" },
-      { name: "description", content: "How DOGE Ledger Reader handles your data. Self-custody, browser-only, no accounts, no tracking." },
+      { name: "description", content: "How DOGE Ledger Reader handles your data. Self-custody, no accounts, no tracking." },
       { property: "og:title", content: "Privacy — DOGE Ledger Reader" },
-      { property: "og:description", content: "Self-custody, browser-only, no accounts, no tracking." },
+      { property: "og:description", content: "Self-custody, no accounts, no tracking." },
     ],
   }),
   component: PrivacyPage,
@@ -20,13 +20,14 @@ function PrivacyPage() {
       <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-16">
         <h1 className="font-mono text-3xl font-bold tracking-tight md:text-5xl">Privacy</h1>
         <p className="mt-3 font-mono text-xs uppercase tracking-widest text-muted-foreground">
-          Last updated: May 23, 2026
+          Last updated: December 17, 2026
         </p>
 
         <section className="mt-10 space-y-6 text-sm leading-relaxed text-muted-foreground">
           <p>
-            DOGE Ledger Reader is a self-custody wallet that runs entirely in your browser. There is no account to
-            sign up for, no server that knows who you are, and no analytics or tracking pixels on this site.
+            DOGE Ledger Reader is a self-custody wallet. Keys and signing stay in your browser or on your hardware
+            device. There is no account to sign up for and no analytics or tracking pixels on this site. Blockchain
+            lookups and broadcasts go through a relay we run, described below.
           </p>
 
           <div>
@@ -34,11 +35,10 @@ function PrivacyPage() {
               What stays on your device
             </h2>
             <ul className="list-disc space-y-1 pl-5">
-              <li>Your seed phrase or imported private key, encrypted with your password and stored in browser <span className="font-mono">localStorage</span>.</li>
-              <li>Derived public addresses and the chain you last selected.</li>
-              <li>Any custom token contracts you add.</li>
+              <li>A seed phrase or private key you import. It is held in this tab's memory only, is never written to storage, and is gone when you clear it, refresh, or close the tab.</li>
+              <li>An HME Vault pairing (public keys only), saved in browser <span className="font-mono">localStorage</span> until you unpair.</li>
             </ul>
-            <p className="mt-2">None of this is ever transmitted to us. We don't run a backend.</p>
+            <p className="mt-2">Seed phrases and private keys are never transmitted to us or anyone else.</p>
           </div>
 
           <div>
@@ -46,11 +46,15 @@ function PrivacyPage() {
               What leaves your browser
             </h2>
             <p>
-              To show balances, your browser talks directly to the public Trezor
-              blockbook API for Dogecoin (doge1.trezor.io). That provider can
-              see your IP address and the addresses you query. It cannot see
-              your seed or any private key — this app is read-only and holds no
-              keys.
+              To show balances and history, find spendable coins, and broadcast
+              transactions, your browser calls a relay on this site, which
+              forwards the request to a Dogecoin full node and indexer run by
+              NowNodes. The relay and its hosting provider can see your IP
+              address, the addresses you look up, and the signed transactions
+              you broadcast; NowNodes sees the addresses and transactions, but
+              not your IP. The USD price comes from CoinMarketCap through the
+              same relay. None of them can see your seed or any private key.
+              Explorer links open blockchair.com in a new tab.
             </p>
           </div>
 
@@ -60,8 +64,8 @@ function PrivacyPage() {
             </h2>
             <p>
               When you connect a Ledger, communication happens over WebHID directly between your browser
-              and the USB device. The seed never leaves the Ledger. We only see the public account xpub
-              you explicitly approve on-device.
+              and the USB device. The seed never leaves the Ledger. Only public keys and addresses are read
+              from it.
             </p>
           </div>
 
@@ -69,7 +73,7 @@ function PrivacyPage() {
             <h2 className="mb-2 font-mono text-base font-semibold uppercase tracking-widest text-foreground">
               Cookies & tracking
             </h2>
-            <p>None. No cookies, no analytics, no third-party scripts beyond the public RPC calls above.</p>
+            <p>None. No cookies, no analytics, no third-party scripts.</p>
           </div>
 
           <div>
@@ -77,9 +81,8 @@ function PrivacyPage() {
               Data loss
             </h2>
             <p>
-              If you clear browser storage, lose your password, or uninstall your browser without backing
-              up your seed phrase, your funds are unrecoverable. We cannot help — we have no copy of
-              anything.
+              This site keeps no copy of your seed phrase or private key. If you lose your own backup,
+              your funds are unrecoverable and we cannot help.
             </p>
           </div>
 

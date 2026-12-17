@@ -8,13 +8,13 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Read-only Dogecoin wallet. Plug in a Ledger, open the Dogecoin app, and see your DOGE balances across every account.",
+          "Self-custody Dogecoin wallet. Check balances, send and consolidate DOGE with a Ledger, HME Vault, a recovery phrase, or a private key.",
       },
       { property: "og:title", content: "DOGE Ledger Reader — Read your Dogecoin from a Ledger" },
       {
         property: "og:description",
         content:
-          "Read-only Dogecoin wallet. Plug in a Ledger, open the Dogecoin app, and see your DOGE balances across every account.",
+          "Self-custody Dogecoin wallet. Check balances, send and consolidate DOGE with a Ledger, HME Vault, a recovery phrase, or a private key.",
       },
     ],
   }),
@@ -30,8 +30,9 @@ function Home() {
         </h1>
         <p className="mt-6 max-w-2xl text-muted-foreground">
           Plug in a Ledger, open the Dogecoin app, and view balances for every
-          legacy (BIP44) account. Read-only. Your seed never leaves the device —
-          this page never asks for it.
+          legacy (BIP44) account, then send or consolidate with on-device
+          confirmation. You can also pair an HME Vault, or import a recovery
+          phrase or private key to sign in this tab.
         </p>
 
         <div className="mt-12 grid gap-4 md:grid-cols-3">
@@ -79,8 +80,8 @@ function Home() {
                 blockchair.com/dogecoin
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
-                Address links open on Blockchair. Live balances on this site
-                come from the public Blockchair API.
+                Address and transaction links open on Blockchair. Balances
+                on this site come from our own relay to a Dogecoin full node.
               </p>
             </Card>
           </a>
@@ -88,12 +89,13 @@ function Home() {
 
         <div className="mt-16 rounded border border-border/70 bg-muted/20 p-5 text-sm">
           <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
-            Read-only
+            Where your keys are
           </div>
           <p className="mt-2 text-muted-foreground">
-            This tool does not sign, send, or store keys. To move funds, use
-            Ledger Live or another Dogecoin wallet. To verify an address on
-            device, use the Verify button next to any derived address.
+            With a Ledger or HME Vault, keys stay on that device and every
+            send is confirmed there. An imported recovery phrase or private
+            key is held in this tab's memory only — never saved, never sent
+            to us — and signs locally. Import one only on a device you trust.
           </p>
         </div>
       </main>

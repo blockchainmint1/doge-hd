@@ -248,11 +248,18 @@ function WalletPage() {
     }
   }
 
-  async function verify(row: Row, index: number) {
+  async function verify(row: Row) {
+    // Ask the device for the row's own path. After a deep scan the rows span
+    // several accounts and both chains, so list position is not the index.
+    const m = /^m\/44'\/3'\/(\d+)'\/([01])\/(\d+)$/.exec(row.path);
+    if (!m) {
+      toast.error(`Can't verify ${row.path} on the device`);
+      return;
+    }
     setVerifying(row.address);
     try {
       toast.info("Confirm the address on your Ledger…");
-      const shown = await verifyDogeAddress(index, accountIndex, 0);
+      const shown = await verifyDogeAddress(Number(m[3]), Number(m[1]), Number(m[2]) as 0 | 1);
       if (shown === row.address) {
         toast.success("Address matches");
       } else {
@@ -435,7 +442,7 @@ function WalletPage() {
             </div>
 
             <div className="mt-4 space-y-3">
-              {rows.map((r, i) => (
+              {rows.map((r) => (
                 <div
                   key={r.path}
                   className="rounded border border-border p-3 sm:p-4"
@@ -483,7 +490,7 @@ function WalletPage() {
                     {!seedRoot && !vaultActive && !privateKey && <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => verify(r, i)}
+                      onClick={() => verify(r)}
                       disabled={verifying !== null}
                       className="font-mono text-xs"
                     >

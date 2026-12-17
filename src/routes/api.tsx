@@ -7,12 +7,12 @@ export const Route = createFileRoute("/api")({
       {
         name: "description",
         content:
-          "There is no hosted API. DOGE Ledger Reader is a browser-only client that talks to a Ledger device over WebHID and to a public Trezor blockbook for balances.",
+          "How DOGE Ledger Reader is built: keys and signing in the browser or on your device, chain data through a relay to a Dogecoin full node.",
       },
       { property: "og:title", content: "API — DOGE Ledger Reader" },
       {
         property: "og:description",
-        content: "Browser-only client. Ledger over WebHID, balances from Trezor blockbook.",
+        content: "Keys and signing stay local. Chain data comes through a relay to a Dogecoin full node.",
       },
     ],
   }),
@@ -30,33 +30,26 @@ function ApiPage() {
 
         <section className="mt-10 space-y-6 text-sm leading-relaxed text-muted-foreground">
           <div className="rounded border border-border bg-muted/30 p-4 font-mono text-foreground">
-            There is no backend API.
+            Keys and signing stay local. Chain data goes through one relay.
           </div>
           <p>
-            DOGE Ledger Reader is a fully client-side application. No server
-            holds accounts, addresses, or keys. Your browser talks directly to
-            two things:
+            No server holds accounts or keys. Signing happens in your browser
+            or on your hardware device. Your browser talks to two things:
           </p>
           <ul className="list-disc space-y-2 pl-6">
             <li>
               <span className="font-mono text-foreground">navigator.hid</span> —
-              WebHID access to a Ledger device, to read the public key and
-              address for a derivation path via the Dogecoin app.
+              WebHID access to a Ledger device, to read addresses and sign
+              transactions with the Dogecoin app.
             </li>
             <li>
-              <a
-                href="https://doge1.trezor.io/api/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-mono text-foreground underline-offset-4 hover:underline"
-              >
-                doge1.trezor.io
-              </a>{" "}
-              — the public Trezor blockbook REST API used for address balances
-              and transaction counts.
+              <span className="font-mono text-foreground">/api/public/doge/proxy</span> —
+              a relay on this site that forwards balance, history, unspent-coin,
+              fee and broadcast requests to a Dogecoin full node and Blockbook
+              indexer at NowNodes, and price requests to CoinMarketCap. It is
+              not a general-purpose API and may be rate limited.
             </li>
           </ul>
-
           <div>
             <h2 className="mb-2 font-mono text-base font-semibold uppercase tracking-widest text-foreground">
               Derivation paths
@@ -66,8 +59,8 @@ function ApiPage() {
             </ul>
             <p className="mt-2">
               Dogecoin's SLIP-0044 coin type is <span className="font-mono text-foreground">3</span>.
-              The Ledger Dogecoin app only signs legacy P2PKH — the same path
-              Ledger Live uses.
+              The same path is used for Ledger, HME Vault and imported
+              recovery phrases — the one Ledger Live uses.
             </p>
           </div>
 

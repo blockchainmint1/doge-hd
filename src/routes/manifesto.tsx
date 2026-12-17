@@ -28,15 +28,14 @@ function ManifestoPage() {
           isn't. There is no middle.
         </p>
         <p>
-          We build tools that respect that line. Keys are generated on your
-          device, encrypted with a password you choose, and never sent
-          anywhere. No tracking, no log-ins, no recovery service that
+          We build tools that respect that line. Keys stay on your device
+          and are never sent anywhere. No tracking, no log-ins, no recovery service that
           quietly holds the seed for you. If you lose your backup, no one
           can give it back — and that is exactly the point.
         </p>
         <p>
           Open standards beat private APIs. BIP39 seeds, BIP44 derivation,
-          plain EVM RPCs, hardware wallets with on-device confirmation. If a
+          hardware wallets with on-device confirmation. If a
           better client comes along tomorrow, your seed works there too.
         </p>
         <p>

@@ -17,10 +17,11 @@ import { signDogeTransaction } from "@/lib/doge/ledger-btc";
 import { signWithPrivateKey, type ImportedPrivateKey } from "@/lib/doge/private-key";
 import { signWithSeed } from "@/lib/doge/seed";
 import {
-  DEFAULT_FEE_PER_KB,
+  MAX_FEE_PER_KB,
   addressToScriptHex,
   dogeToKoinu,
   isValidDogeAddress,
+  parseFeePerKb,
   selectCoins,
   serializeOutputs,
   type Selection,
@@ -72,7 +73,7 @@ export function SendPanel({
   useEffect(() => {
     let cancelled = false;
     getFeeRateDogePerKb().then((rate) => {
-      if (cancelled || !rate) return;
+      if (cancelled || !rate || rate * 1e8 > MAX_FEE_PER_KB) return;
       setFeeDoge((cur) => (cur === "1" || cur === "" ? String(rate) : cur));
     });
     return () => {
@@ -83,6 +84,13 @@ export function SendPanel({
   const [sending, setSending] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [txid, setTxid] = useState<string | null>(null);
+
+  // A reviewed draft is only valid for the form it was built from. Any edit
+  // discards it, so what gets signed is always what the review shows.
+  useEffect(() => {
+    setDraft(null);
+    setPrepared(null);
+  }, [to, amount, sendMax, feeDoge, maxInputs, selected]);
 
   const chosen = useMemo(() => {
     const explicit = fundable.filter((s) => selected[s.address]);
@@ -95,9 +103,7 @@ export function SendPanel({
   );
 
   function feePerKb(): number {
-    const n = Number(feeDoge);
-    if (!Number.isFinite(n) || n <= 0) return DEFAULT_FEE_PER_KB;
-    return Math.round(n * 1e8);
+    return parseFeePerKb(feeDoge);
   }
 
   async function build() {
@@ -330,7 +336,7 @@ export function SendPanel({
             className="mt-2 font-mono"
           />
           <p className="mt-2 text-xs text-muted-foreground">
-            1 DOGE/kB is the common wallet default.
+            Pre-filled from the node's estimate. Capped at 10 DOGE/kB.
           </p>
         </div>
 
@@ -409,7 +415,7 @@ export function SendPanel({
           <dl className="mt-3 space-y-2 font-mono text-sm">
             <div className="flex flex-wrap justify-between gap-2">
               <dt className="text-muted-foreground">To</dt>
-              <dd className="break-all text-right">{to}</dd>
+              <dd className="break-all text-right">{draft.outputs[0].address}</dd>
             </div>
             <div className="flex justify-between gap-2">
               <dt className="text-muted-foreground">Amount</dt>

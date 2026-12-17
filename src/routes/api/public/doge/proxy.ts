@@ -132,7 +132,7 @@ export const Route = createFileRoute("/api/public/doge/proxy")({
               if (!ADDR_RE.test(address)) {
                 return Response.json({ error: "Invalid address" }, { status: 400 });
               }
-              const limit = Math.min(Math.max(Number(body.limit ?? 15), 1), 50);
+              const limit = Math.min(Math.max(Math.floor(Number(body.limit ?? 15)) || 15, 1), 50);
               const j = await blockbook<{
                 transactions?: Array<{
                   txid?: string;

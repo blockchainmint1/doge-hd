@@ -9,3 +9,7 @@
 
 - [x] Import DOGE private keys (WIF/hex), single-address balances, local Send and Consolidate
 - [x] Verify private-key validation/signatures and import/clear in the running wallet (16 tests passed; Send and Consolidate exercised with simulated coins)
+
+- [x] Apply security audit fixes (send review, 10 DOGE/kB fee ceiling, Ledger verify path, page wording) — v3.7.0
+- [ ] Audit follow-ups waiting on Bobby: pick a licence, confirm the privacy page wording, decide on framing protection / security headers
+- [ ] Audit follow-ups (lower priority): check each coin's value against its parent transaction before local signing; treat failed balance lookups as errors in deep scans; Vault signed-tx check should confirm which coins are spent; dependency advisories; stale .lovable/plan.md and template names

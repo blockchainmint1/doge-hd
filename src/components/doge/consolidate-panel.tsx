@@ -21,10 +21,11 @@ import { signDogeTransaction } from "@/lib/doge/ledger-btc";
 import { signWithPrivateKey, type ImportedPrivateKey } from "@/lib/doge/private-key";
 import { signWithSeed } from "@/lib/doge/seed";
 import {
-  DEFAULT_FEE_PER_KB,
   DUST_KOINU,
+  MAX_FEE_PER_KB,
   addressToScriptHex,
   feeFor,
+  parseFeePerKb,
   serializeOutputs,
   type Utxo,
 } from "@/lib/doge/tx";
@@ -57,7 +58,7 @@ export function ConsolidatePanel({
   useEffect(() => {
     let cancelled = false;
     getFeeRateDogePerKb().then((rate) => {
-      if (cancelled || !rate) return;
+      if (cancelled || !rate || rate * 1e8 > MAX_FEE_PER_KB) return;
       setFeeDoge((cur) => (cur === "1" || cur === "" ? String(rate) : cur));
     });
     return () => {
@@ -97,11 +98,9 @@ export function ConsolidatePanel({
     setRunning(true);
     setDone([]);
     const size = Math.max(2, Math.min(200, Math.floor(Number(batch) || 25)));
-    const n = Number(feeDoge);
-    const feePerKb = Number.isFinite(n) && n > 0 ? Math.round(n * 1e8) : DEFAULT_FEE_PER_KB;
-    const destScript = addressToScriptHex(target.address);
-
     try {
+      const feePerKb = parseFeePerKb(feeDoge);
+      const destScript = addressToScriptHex(target.address);
       setStatus("Gathering coins…");
       let pool: Utxo[] = [];
       let held = 0;

@@ -6,6 +6,18 @@ import { sha256 } from "@noble/hashes/sha2.js";
 
 export const DUST_KOINU = 1_000_000; // 0.01 DOGE
 export const DEFAULT_FEE_PER_KB = 50_000_000; // 0.5 DOGE / kB (koinu) — fallback if the node's estimate is unavailable
+export const MAX_FEE_PER_KB = 1_000_000_000; // 10 DOGE / kB — refuse anything above this as a typo or a bad estimate
+
+/** Parse the "DOGE per kB" field. Blank or invalid falls back to the default; an absurd rate is refused. */
+export function parseFeePerKb(text: string): number {
+  const n = Number(text);
+  if (!Number.isFinite(n) || n <= 0) return DEFAULT_FEE_PER_KB;
+  const rate = Math.round(n * 1e8);
+  if (rate > MAX_FEE_PER_KB) {
+    throw new Error(`Fee is too high — the most this wallet will pay is ${MAX_FEE_PER_KB / 1e8} DOGE per kB`);
+  }
+  return rate;
+}
 
 export type Utxo = {
   txid: string;

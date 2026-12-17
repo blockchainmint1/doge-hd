@@ -10,6 +10,17 @@ type ChangelogEntry = {
 
 const ENTRIES: ChangelogEntry[] = [
   {
+    version: "v3.7.0",
+    date: "2026-12-17",
+    changes: [
+      "Send: editing the recipient, amount, fee or sources after Review now discards the draft, and the review shows the address that will actually be paid",
+      "Send and Consolidate refuse a fee above 10 DOGE per kB, so a typo or a bad estimate can't burn coins",
+      "Ledger: Verify on device now checks each address's own path, fixing false mismatches after a deep scan",
+      "Privacy, API and home pages rewritten to describe the wallet as it works today",
+      "Sitemap and robots file now point at doge.honest.money",
+    ],
+  },
+  {
     version: "v3.6.2",
     date: "2026-12-17",
     changes: ["Refreshed the repository README with a wallet overview, connection-mode comparison, safety notes, Vault workflow, and developer setup instructions"],

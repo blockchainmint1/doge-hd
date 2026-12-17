@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://evm.honest.money/sitemap.xml
+Sitemap: https://doge.honest.money/sitemap.xml
