@@ -50,7 +50,7 @@ export function PrivateKeyPanel({ activeKey, onImport, onStats, onError, onClear
         <div>
           <Label htmlFor="private-key">Dogecoin private key (WIF or hex)</Label>
           <div className="mt-2 flex items-center gap-2">
-            <Input id="private-key" type={showKey ? "text" : "password"} autoComplete="off" spellCheck={false} value={value} onChange={(e) => setValue(e.target.value)} className="min-w-0 font-mono" />
+            <Input id="private-key" type={showKey ? "text" : "password"} autoComplete="off" spellCheck={false} value={value} onChange={(e) => { setValue(e.target.value); if (!e.target.value) setShowKey(false); }} className="min-w-0 font-mono" />
             <Button type="button" variant="outline" className="shrink-0" aria-controls="private-key" aria-pressed={showKey} disabled={!value} onClick={() => setShowKey((shown) => !shown)}>{showKey ? "Hide private key" : "Show private key"}</Button>
           </div>
         </div>

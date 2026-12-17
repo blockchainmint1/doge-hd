@@ -10,6 +10,13 @@ type ChangelogEntry = {
 
 const ENTRIES: ChangelogEntry[] = [
   {
+    version: "v3.9.3",
+    date: "2026-12-17",
+    changes: [
+      "Private-key import: the key goes back to hidden whenever the box is emptied, so the next key you paste never appears in plain text",
+    ],
+  },
+  {
     version: "v3.9.2",
     date: "2026-12-17",
     changes: [
