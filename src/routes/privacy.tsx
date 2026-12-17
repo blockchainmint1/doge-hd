@@ -5,9 +5,9 @@ export const Route = createFileRoute("/privacy")({
   head: () => ({
     meta: [
       { title: "Privacy — DOGE Ledger Reader" },
-      { name: "description", content: "How DOGE Ledger Reader handles your data. Self-custody, no accounts, no tracking." },
+      { name: "description", content: "How DOGE Ledger Reader handles your data. Self-custody, no accounts, no ad trackers." },
       { property: "og:title", content: "Privacy — DOGE Ledger Reader" },
-      { property: "og:description", content: "Self-custody, no accounts, no tracking." },
+      { property: "og:description", content: "Self-custody, no accounts, no ad trackers." },
     ],
   }),
   component: PrivacyPage,
@@ -26,7 +26,7 @@ function PrivacyPage() {
         <section className="mt-10 space-y-6 text-sm leading-relaxed text-muted-foreground">
           <p>
             DOGE Ledger Reader is a self-custody wallet. Keys and signing stay in your browser or on your hardware
-            device. There is no account to sign up for and no analytics or tracking pixels on this site. Blockchain
+            device. There is no account to sign up for and no advertising trackers on this site. Blockchain
             lookups and broadcasts go through a relay we run, described below.
           </p>
 
@@ -73,7 +73,11 @@ function PrivacyPage() {
             <h2 className="mb-2 font-mono text-base font-semibold uppercase tracking-widest text-foreground">
               Cookies & tracking
             </h2>
-            <p>None. No cookies, no analytics, no third-party scripts.</p>
+            <p>
+              No advertising trackers and no third-party ad scripts. The hosting platform records basic visit
+              activity on the published site — which pages are opened and what is clicked — so we can see how
+              the site is used. It never includes your seed phrase or private keys.
+            </p>
           </div>
 
           <div>

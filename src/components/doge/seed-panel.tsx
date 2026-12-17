@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Eye, EyeOff, KeyRound, Loader2 } from "lucide-react";
 
-import { getAddressStats, type AddrStats } from "@/lib/doge/explorer";
+import { getAddressStats, getAddressStatsReliable, type AddrStats } from "@/lib/doge/explorer";
 import {
   deriveSeedAddresses,
   isValidMnemonic,
@@ -50,16 +50,24 @@ export function SeedPanel({
       onRoot(r);
       const addrs = deriveSeedAddresses(r, count, accountIndex, chain, 0);
       setLoaded(`${addrs.length} address${addrs.length === 1 ? "" : "es"} from m/44'/3'/${accountIndex}'/${chain}`);
+      let failed = 0;
       await Promise.all(
         addrs.map(async (a) => {
           try {
             onFound(a, await getAddressStats(a.address));
           } catch {
+            failed++;
             onFound(a, { address: a.address, confirmed: 0, unconfirmed: 0, txCount: 0 });
           }
         }),
       );
-      toast.success("Seed addresses loaded");
+      if (failed > 0) {
+        toast.error(
+          `${failed} address${failed === 1 ? "" : "es"} couldn't be checked — a balance shown as 0 may be wrong. Load again.`,
+        );
+      } else {
+        toast.success("Seed addresses loaded");
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
     } finally {
@@ -84,11 +92,11 @@ export function SeedPanel({
             setProgress(`Scanning m/44'/3'/${acct}'/${ch}/${i}…`);
             const batch = deriveSeedAddresses(r, 5, acct, ch, i);
             const results = await Promise.all(
-              batch.map(async (a) => ({ a, stats: await getAddressStats(a.address).catch(() => null) })),
+              batch.map(async (a) => ({ a, stats: await getAddressStatsReliable(a.address) })),
             );
             for (const { a, stats } of results) {
               const idx = Number(a.path.split("/").pop());
-              if (stats && (stats.txCount > 0 || stats.confirmed > 0 || stats.unconfirmed > 0)) {
+              if (stats.txCount > 0 || stats.confirmed > 0 || stats.unconfirmed > 0) {
                 lastUsed = Math.max(lastUsed, idx);
                 found++;
                 onFound(a, stats);

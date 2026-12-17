@@ -13,7 +13,7 @@ import {
   type VaultPairing,
 } from "@/lib/vault/doge-vault";
 import { PartCollector } from "@/lib/vault/qr-parts";
-import { getAddressStats, type AddrStats } from "@/lib/doge/explorer";
+import { getAddressStatsReliable, type AddrStats } from "@/lib/doge/explorer";
 import { QrScanDialog } from "./qr-scan-dialog";
 
 type Addr = { path: string; address: string; publicKey: string };
@@ -61,13 +61,7 @@ export function VaultPanel({
           setProgress(`Checking ${chain === 0 ? "receive" : "change"} addresses ${next}–${next + 9}…`);
           const batch = deriveVaultAddresses(p, chain, next, 10);
           const results = await Promise.all(
-            batch.map(async (a) => {
-              try {
-                return { a, s: await getAddressStats(a.address) };
-              } catch {
-                return { a, s: { address: a.address, confirmed: 0, unconfirmed: 0, txCount: 0 } as AddrStats };
-              }
-            }),
+            batch.map(async (a) => ({ a, s: await getAddressStatsReliable(a.address) })),
           );
           results.forEach(({ a, s }, i) => {
             const used = s.txCount > 0 || s.confirmed > 0 || s.unconfirmed > 0;

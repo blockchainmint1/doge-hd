@@ -16,7 +16,7 @@ import {
   type DogeAddress,
 } from "@/lib/doge/ledger-btc";
 
-import { getAddressStats, formatDoge, explorerUrl, getDogePriceUsd, type AddrStats } from "@/lib/doge/explorer";
+import { getAddressStats, getAddressStatsReliable, formatDoge, explorerUrl, getDogePriceUsd, type AddrStats } from "@/lib/doge/explorer";
 import { SendPanel } from "@/components/doge/send-panel";
 import { ConsolidatePanel } from "@/components/doge/consolidate-panel";
 import { PrivateKeyPanel } from "@/components/doge/private-key-panel";
@@ -210,8 +210,8 @@ function WalletPage() {
             const bucket = buckets.find(
               (b) => b.account === job.accountIndex && b.chain === job.chain,
             )!;
-            try {
-              const stats = await getAddressStats(addr.address);
+            {
+              const stats = await getAddressStatsReliable(addr.address);
               const used = stats.txCount > 0 || stats.confirmed > 0 || stats.unconfirmed > 0;
               if (used) {
                 bucket.lastUsed = job.index;
@@ -226,10 +226,6 @@ function WalletPage() {
               if (job.index - bucket.lastUsed >= GAP_LIMIT) {
                 bucket.done = true;
               }
-            } catch (e) {
-              bucket.done = true;
-              // eslint-disable-next-line no-console
-              console.warn("[deep-scan]", addr.address, e);
             }
           }),
         );

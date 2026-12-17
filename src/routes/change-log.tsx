@@ -10,6 +10,18 @@ type ChangelogEntry = {
 
 const ENTRIES: ChangelogEntry[] = [
   {
+    version: "v3.8.0",
+    date: "2026-12-17",
+    changes: [
+      "Every coin is now proven against its parent transaction before signing, so a wrong value from the network can never be paid away as an oversized fee",
+      "Deep scans (Ledger, recovery phrase and Vault) now stop with a clear message if a balance lookup fails, instead of treating that address as empty",
+      "HME Vault: the signed transaction is checked to spend exactly the coins you reviewed before it is broadcast",
+      "The published site can no longer be embedded inside another website",
+      "Privacy page now states that the hosting platform records basic visit activity",
+      "Updated packages with known security advisories",
+    ],
+  },
+  {
     version: "v3.7.0",
     date: "2026-12-17",
     changes: [

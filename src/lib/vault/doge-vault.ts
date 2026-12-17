@@ -110,6 +110,8 @@ export type PreparedVaultSend = {
   psbtBase64: string;
   outputs: { address: string; value: number }[];
   inputs: number;
+  /** Exactly which coins the Vault was asked to spend, as "txid:vout". */
+  spends: string[];
 };
 
 /** Build an unsigned PSBT from an already-selected draft. */
@@ -151,6 +153,7 @@ export async function buildVaultPsbt(params: {
     psbtBase64: psbt.toBase64(),
     outputs: outputs.map((o) => ({ address: o.address, value: o.value })),
     inputs: inputs.length,
+    spends: inputs.map((u) => `${u.txid.toLowerCase()}:${u.vout}`),
   };
 }
 
@@ -184,5 +187,11 @@ export function verifySignedTx(text: string, prep: PreparedVaultSend): { hex: st
   }
   if (tx.ins.length !== prep.inputs)
     throw new Error("Signed transaction has unexpected inputs. Nothing was broadcast.");
+  const wanted = new Set(prep.spends);
+  const spent = new Set(
+    tx.ins.map((i) => `${Array.from(i.hash).reverse().map((b) => b.toString(16).padStart(2, "0")).join("")}:${i.index}`),
+  );
+  if (spent.size !== wanted.size || [...spent].some((s) => !wanted.has(s)))
+    throw new Error("The signed transaction spends different coins than the ones you reviewed. Nothing was broadcast.");
   return { hex, txid: tx.getId() };
 }

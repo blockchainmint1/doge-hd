@@ -34,6 +34,22 @@ export async function getAddressStats(address: string): Promise<AddrStats> {
   };
 }
 
+/** Balance lookup for scans: retried, and a failure is an error — never "empty". */
+export async function getAddressStatsReliable(address: string): Promise<AddrStats> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await getAddressStats(address);
+    } catch (e) {
+      lastErr = e;
+    }
+    await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+  }
+  throw new Error(
+    `Couldn't check ${address.slice(0, 10)}… (${lastErr instanceof Error ? lastErr.message : String(lastErr)}). The scan stopped so no funds are skipped — please run it again.`,
+  );
+}
+
 export function formatDoge(koinu: number): string {
   const sign = koinu < 0 ? "-" : "";
   const n = Math.abs(koinu);

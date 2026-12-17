@@ -16,6 +16,7 @@ import { MATURITY_CONFS, formatDoge, getUtxos, getRawTx, getFeeRateDogePerKb, pu
 import { signDogeTransaction } from "@/lib/doge/ledger-btc";
 import { signWithPrivateKey, type ImportedPrivateKey } from "@/lib/doge/private-key";
 import { signWithSeed } from "@/lib/doge/seed";
+import { verifyCoins } from "@/lib/doge/verify-coins";
 import {
   MAX_FEE_PER_KB,
   addressToScriptHex,
@@ -147,6 +148,9 @@ export function SendPanel({
         );
       }
       const sel = selectCoins(pool, wanted, feePerKb(), sendMax, privateKey && !privateKey.compressed ? 180 : 148);
+
+      // Prove every chosen coin against its parent transaction before anything is signed.
+      await verifyCoins(sel.inputs);
 
       // Change returns to the address that funded the largest input.
       const changeSource = sel.inputs[0];

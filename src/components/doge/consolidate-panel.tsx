@@ -20,6 +20,7 @@ import {
 import { signDogeTransaction } from "@/lib/doge/ledger-btc";
 import { signWithPrivateKey, type ImportedPrivateKey } from "@/lib/doge/private-key";
 import { signWithSeed } from "@/lib/doge/seed";
+import { verifyCoins } from "@/lib/doge/verify-coins";
 import {
   DUST_KOINU,
   MAX_FEE_PER_KB,
@@ -134,6 +135,8 @@ export function ConsolidatePanel({
           if (total - fee < DUST_KOINU) continue;
           const outputs = [{ scriptHex: destScript, value: total - fee }];
 
+          setStatus(`Round ${round} · batch ${b + 1}/${batches} · checking ${inputs.length} coins…`);
+          await verifyCoins(inputs);
           setStatus(`Round ${round} · batch ${b + 1}/${batches} · signing ${inputs.length} coins…`);
           const hex = await signBatch(inputs, outputs);
           setStatus(`Round ${round} · batch ${b + 1}/${batches} · broadcasting…`);

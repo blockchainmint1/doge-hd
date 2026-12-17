@@ -11,5 +11,6 @@
 - [x] Verify private-key validation/signatures and import/clear in the running wallet (16 tests passed; Send and Consolidate exercised with simulated coins)
 
 - [x] Apply security audit fixes (send review, 10 DOGE/kB fee ceiling, Ledger verify path, page wording) — v3.7.0
-- [ ] Audit follow-ups waiting on Bobby: pick a licence, confirm the privacy page wording, decide on framing protection / security headers
-- [ ] Audit follow-ups (lower priority): check each coin's value against its parent transaction before local signing; treat failed balance lookups as errors in deep scans; Vault signed-tx check should confirm which coins are spent; dependency advisories; stale .lovable/plan.md and template names
+- [x] Audit follow-ups: coin values proven against parent transactions, failed lookups stop scans, Vault spent-coin check, framing protection, dependency updates, git-history scan (nothing found) — v3.8.0
+- [ ] Waiting on Bobby: licence choice; whether to add a basic request limit to the relay; read the privacy page
+- [ ] Remaining advisories sit inside the build tooling (Cloudflare plugin: sharp, undici, ws) and Ledger packages (semver) — clear when those packages release updates
