@@ -12,5 +12,6 @@
 
 - [x] Apply security audit fixes (send review, 10 DOGE/kB fee ceiling, Ledger verify path, page wording) — v3.7.0
 - [x] Audit follow-ups: coin values proven against parent transactions, failed lookups stop scans, Vault spent-coin check, framing protection, dependency updates, git-history scan (nothing found) — v3.8.0
-- [ ] Waiting on Bobby: licence choice; whether to add a basic request limit to the relay; read the privacy page
+- [x] MIT licence added; basic per-visitor request limit on the relay (v3.9.0)
+- [ ] Waiting on Bobby: read the privacy page; confirm the copyright name in the licence
 - [ ] Remaining advisories sit inside the build tooling (Cloudflare plugin: sharp, undici, ws) and Ledger packages (semver) — clear when those packages release updates

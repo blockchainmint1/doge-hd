@@ -132,6 +132,10 @@ Keep network credentials on the server and Node polyfills scoped to the browser.
 
 You can also work in the **[Lovable editor](https://lovable.dev/projects/ec490c69-8baf-49b0-9364-7f88cbe623b2)**.
 
+## License
+
+Released under the [MIT License](LICENSE) — free to use, copy and change, with credit.
+
 ---
 
 <div align="center">

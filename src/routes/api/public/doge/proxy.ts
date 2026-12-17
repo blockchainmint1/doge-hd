@@ -4,6 +4,10 @@
 // (Blockchair 402) or refused browser traffic (BlockCypher/SoChain CORS), so
 // they are gone entirely. The key is a secret, read inside the handler only.
 import { createFileRoute } from "@tanstack/react-router";
+import { createRelayLimiter, visitorKey } from "@/lib/relay-limit";
+
+// Rough per-visitor limit (see relay-limit.ts): in-memory, best effort.
+const limiter = createRelayLimiter();
 
 const TXID_RE = /^[0-9a-fA-F]{64}$/;
 const ADDR_RE = /^[D9A][1-9A-HJ-NP-Za-km-z]{25,34}$/;
@@ -52,6 +56,13 @@ export const Route = createFileRoute("/api/public/doge/proxy")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        const allowed = limiter.take(visitorKey(request), Date.now());
+        if (!allowed.ok) {
+          return Response.json(
+            { error: "Too many requests — please wait a moment" },
+            { status: 429, headers: { "Retry-After": String(allowed.retryAfterSec) } },
+          );
+        }
         let body: {
           action?: string;
           txid?: string;

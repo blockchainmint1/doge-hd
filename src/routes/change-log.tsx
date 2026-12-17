@@ -10,6 +10,14 @@ type ChangelogEntry = {
 
 const ENTRIES: ChangelogEntry[] = [
   {
+    version: "v3.9.0",
+    date: "2026-12-17",
+    changes: [
+      "The network relay now limits how fast one visitor can call it, protecting the paid node key from casual abuse; if the wallet hits the limit it waits and carries on by itself",
+      "The code is now published under the MIT licence",
+    ],
+  },
+  {
     version: "v3.8.0",
     date: "2026-12-17",
     changes: [

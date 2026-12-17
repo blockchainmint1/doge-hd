@@ -12,11 +12,19 @@ export type AddrStats = {
 
 /** Server-side relay to the NowNodes node. */
 async function relay<T>(body: Record<string, unknown>): Promise<T> {
-  const r = await fetch("/api/public/doge/proxy", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  let r: Response;
+  // The relay limits how fast one visitor may call it. When it says "slow
+  // down" (429), wait as long as it asks and try again instead of failing.
+  for (let attempt = 0; ; attempt++) {
+    r = await fetch("/api/public/doge/proxy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (r.status !== 429 || attempt >= 8) break;
+    const wait = Math.min(Math.max(Number(r.headers.get("Retry-After")) || 1, 1), 15);
+    await new Promise((res) => setTimeout(res, wait * 1000 + Math.random() * 500));
+  }
   const j = await r.json().catch(() => null);
   if (!r.ok) throw new Error(String(j?.error ?? `Relay failed (${r.status})`));
   return j as T;
