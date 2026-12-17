@@ -14,6 +14,7 @@ import { QrScanDialog } from "@/components/vault/qr-scan-dialog";
 import type { HDKey } from "@scure/bip32";
 import { MATURITY_CONFS, formatDoge, getUtxos, getRawTx, getFeeRateDogePerKb, pushTx, txExplorerUrl } from "@/lib/doge/explorer";
 import { signDogeTransaction } from "@/lib/doge/ledger-btc";
+import { signWithPrivateKey, type ImportedPrivateKey } from "@/lib/doge/private-key";
 import { signWithSeed } from "@/lib/doge/seed";
 import {
   DEFAULT_FEE_PER_KB,
@@ -42,10 +43,12 @@ type Draft = Selection & {
 export function SendPanel({
   sources,
   seedRoot,
+  privateKey,
   vault,
 }: {
   sources: SendSource[];
   seedRoot?: HDKey | null;
+  privateKey?: ImportedPrivateKey | null;
   vault?: VaultPairing | null;
 }) {
   const [prepared, setPrepared] = useState<PreparedVaultSend | null>(null);
@@ -137,7 +140,7 @@ export function SendPanel({
           `Using the ${cap} largest of ${utxos.length} outputs. Send again to move the rest.`,
         );
       }
-      const sel = selectCoins(pool, wanted, feePerKb(), sendMax);
+      const sel = selectCoins(pool, wanted, feePerKb(), sendMax, privateKey && !privateKey.compressed ? 180 : 148);
 
       // Change returns to the address that funded the largest input.
       const changeSource = sel.inputs[0];
@@ -186,7 +189,10 @@ export function SendPanel({
         return;
       }
 
-      if (seedRoot) {
+      if (privateKey) {
+        toast.info("Signing locally with your private key…");
+        signed = signWithPrivateKey({ key: privateKey, inputs: draft.inputs, outputs: draft.outputs });
+      } else if (seedRoot) {
         toast.info("Signing locally with your seed…");
         signed = signWithSeed({
           root: seedRoot,
@@ -457,6 +463,8 @@ export function SendPanel({
           <p className="mt-3 text-xs text-muted-foreground">
             {vault
               ? "We'll show a QR for your HME Vault to sign offline. Nothing is broadcast until we've checked the signed result."
+              : privateKey
+              ? "Signed locally with the imported private key — no device confirmation needed."
               : seedRoot
               ? "Signed locally with the imported seed — no device confirmation needed."
               : "Your Ledger will ask you to confirm the amount and recipient. Each input is signed separately, so a multi-input send takes several confirmations."}
@@ -473,7 +481,7 @@ export function SendPanel({
             ) : (
               <>
                 <Send className="mr-2 h-4 w-4" />{" "}
-                {vault ? "Create Vault QR" : seedRoot ? "Sign with seed & broadcast" : "Sign on Ledger & broadcast"}
+                {vault ? "Create Vault QR" : privateKey ? "Sign with private key & broadcast" : seedRoot ? "Sign with seed & broadcast" : "Sign on Ledger & broadcast"}
               </>
             )}
           </Button>

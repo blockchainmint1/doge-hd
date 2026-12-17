@@ -18,6 +18,7 @@ import {
   txExplorerUrl,
 } from "@/lib/doge/explorer";
 import { signDogeTransaction } from "@/lib/doge/ledger-btc";
+import { signWithPrivateKey, type ImportedPrivateKey } from "@/lib/doge/private-key";
 import { signWithSeed } from "@/lib/doge/seed";
 import {
   DEFAULT_FEE_PER_KB,
@@ -36,16 +37,18 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export function ConsolidatePanel({
   sources,
   seedRoot,
+  privateKey,
 }: {
   sources: SendSource[];
   seedRoot?: HDKey | null;
+  privateKey?: ImportedPrivateKey | null;
 }) {
   const sorted = useMemo(
     () => [...sources].sort((a, b) => b.confirmed - a.confirmed),
     [sources],
   );
   const [dest, setDest] = useState<string>("");
-  const [batch, setBatch] = useState(seedRoot ? "100" : "25");
+  const [batch, setBatch] = useState(seedRoot || privateKey ? "100" : "25");
   const [feeDoge, setFeeDoge] = useState("1");
   const [running, setRunning] = useState(false);
 
@@ -68,6 +71,7 @@ export function ConsolidatePanel({
   const target = sorted.find((s) => s.address === dest) ?? sorted[0];
 
   async function signBatch(inputs: Utxo[], outputs: { scriptHex: string; value: number }[]) {
+    if (privateKey) return signWithPrivateKey({ key: privateKey, inputs, outputs });
     if (seedRoot) return signWithSeed({ root: seedRoot, inputs, outputs });
     const ledgerInputs = [];
     for (let i = 0; i < inputs.length; i++) {
@@ -127,7 +131,7 @@ export function ConsolidatePanel({
             continue;
           }
           const total = inputs.reduce((s, u) => s + u.value, 0);
-          const fee = feeFor(inputs.length, 1, feePerKb);
+          const fee = feeFor(inputs.length, 1, feePerKb, privateKey && !privateKey.compressed ? 180 : 148);
           if (total - fee < DUST_KOINU) continue;
           const outputs = [{ scriptHex: destScript, value: total - fee }];
 
@@ -142,7 +146,7 @@ export function ConsolidatePanel({
           setDone([...results]);
           // The new lump is a normal (non-mined) output, so it can be spent right away.
           next.push({ txid, vout: 0, value: total - fee, address: target.address, path: target.path });
-          await sleep(seedRoot ? 800 : 300);
+          await sleep(seedRoot || privateKey ? 800 : 300);
         }
         if (next.length >= pool.length) break; // nothing merged — avoid looping forever
         pool = next;
@@ -221,7 +225,9 @@ export function ConsolidatePanel({
       </div>
 
       <p className="mt-3 text-xs text-muted-foreground">
-        {seedRoot
+        {privateKey
+          ? "Private-key mode: runs hands-free until finished. Keep this tab open."
+          : seedRoot
           ? "Seed mode: runs hands-free until finished. Keep this tab open."
           : "Ledger mode: you'll approve each batch on your device. Keep this tab open."}
       </p>

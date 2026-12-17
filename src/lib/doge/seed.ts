@@ -151,10 +151,6 @@ export function signWithSeed(params: {
   lockTime?: number;
 }): string {
   const { root, inputs, outputs } = params;
-  const version = params.version ?? 1;
-  const lockTime = params.lockTime ?? 0;
-  const SEQ = "ffffffff";
-
   const keys = inputs.map((u) => {
     const node = derivePath(root, u.path);
     if (!node.privateKey || !node.publicKey) {
@@ -162,6 +158,22 @@ export function signWithSeed(params: {
     }
     return { priv: node.privateKey, pub: node.publicKey };
   });
+  return signWithKeys({ ...params, keys });
+}
+
+/** Shared legacy signer. Keys must match every input's address. */
+export function signWithKeys(params: {
+  inputs: Utxo[];
+  outputs: TxOutput[];
+  keys: { priv: Uint8Array; pub: Uint8Array }[];
+  version?: number;
+  lockTime?: number;
+}): string {
+  const { inputs, outputs, keys } = params;
+  if (!inputs.length || keys.length !== inputs.length) throw new Error("Missing signing keys");
+  const version = params.version ?? 1;
+  const lockTime = params.lockTime ?? 0;
+  const SEQ = "ffffffff";
 
   const outputSection = serializeOutputs(outputs);
 

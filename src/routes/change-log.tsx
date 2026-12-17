@@ -10,6 +10,14 @@ type ChangelogEntry = {
 
 const ENTRIES: ChangelogEntry[] = [
   {
+    version: "v3.6.0",
+    date: "2026-12-17",
+    changes: [
+      "Import a Dogecoin mainnet private key (WIF or hex) for one address, view its balance, and sign Send or Consolidate locally",
+      "Private keys stay in tab memory only; clear or refresh to remove them. WIF checksums and network are validated before import",
+    ],
+  },
+  {
     version: "v3.5.1",
     date: "2026-10-21",
     changes: ["HME Vault now always lists the first 20 receive addresses (m/44'/3'/0'/0/0–19), plus any used change addresses"],
@@ -157,6 +165,8 @@ export const Route = createFileRoute("/change-log")({
       { name: "description", content: "Version history and updates." },
       { property: "og:title", content: "Changelog — DOGE Ledger Reader" },
       { property: "og:description", content: "Version history and updates." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: ChangeLogPage,

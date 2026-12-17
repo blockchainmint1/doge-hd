@@ -103,12 +103,12 @@ export function serializeOutputs(outputs: TxOutput[]): string {
 }
 
 /** Rough legacy P2PKH transaction size in bytes. */
-export function estimateSize(inputCount: number, outputCount: number): number {
-  return inputCount * 148 + outputCount * 34 + 10;
+export function estimateSize(inputCount: number, outputCount: number, inputBytes = 148): number {
+  return inputCount * inputBytes + outputCount * 34 + 10;
 }
 
-export function feeFor(inputCount: number, outputCount: number, feePerKb: number): number {
-  const size = estimateSize(inputCount, outputCount);
+export function feeFor(inputCount: number, outputCount: number, feePerKb: number, inputBytes = 148): number {
+  const size = estimateSize(inputCount, outputCount, inputBytes);
   return Math.max(1, Math.ceil((size / 1000) * feePerKb));
 }
 
@@ -127,12 +127,13 @@ export function selectCoins(
   amount: number,
   feePerKb: number,
   sendMax: boolean,
+  inputBytes = 148,
 ): Selection {
   const pool = [...utxos].sort((a, b) => b.value - a.value);
 
   if (sendMax) {
     const total = pool.reduce((s, u) => s + u.value, 0);
-    const fee = feeFor(pool.length, 1, feePerKb);
+    const fee = feeFor(pool.length, 1, feePerKb, inputBytes);
     const send = total - fee;
     if (send < DUST_KOINU) throw new Error("Balance too small to cover the network fee");
     return { inputs: pool, amount: send, fee, change: 0 };
@@ -146,8 +147,8 @@ export function selectCoins(
     inputs.push(u);
     total += u.value;
 
-    const feeWithChange = feeFor(inputs.length, 2, feePerKb);
-    const feeNoChange = feeFor(inputs.length, 1, feePerKb);
+    const feeWithChange = feeFor(inputs.length, 2, feePerKb, inputBytes);
+    const feeNoChange = feeFor(inputs.length, 1, feePerKb, inputBytes);
 
     if (total >= amount + feeNoChange) {
       const change = total - amount - feeWithChange;

@@ -6,3 +6,6 @@
 - [ ] User to publish, then retry consolidation on doge.honest.money
 - [ ] If the ≈$ price doesn't show after publish, the CMC key may need re-saving for the live environment
 - [x] HME Vault support (pair, balances, send by QR) — v3.5.0; needs a real Vault test send after publish
+
+- [x] Import DOGE private keys (WIF/hex), single-address balances, local Send and Consolidate
+- [x] Verify private-key validation/signatures and import/clear in the running wallet (16 tests passed; Send and Consolidate exercised with simulated coins)

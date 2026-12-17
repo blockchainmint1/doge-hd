@@ -19,6 +19,8 @@ import {
 import { getAddressStats, formatDoge, explorerUrl, getDogePriceUsd, type AddrStats } from "@/lib/doge/explorer";
 import { SendPanel } from "@/components/doge/send-panel";
 import { ConsolidatePanel } from "@/components/doge/consolidate-panel";
+import { PrivateKeyPanel } from "@/components/doge/private-key-panel";
+import type { ImportedPrivateKey } from "@/lib/doge/private-key";
 import { SeedPanel } from "@/components/doge/seed-panel";
 import { VaultPanel } from "@/components/vault/vault-panel";
 import type { VaultPairing } from "@/lib/vault/doge-vault";
@@ -32,7 +34,7 @@ import { wifForPath } from "@/lib/doge/seed";
 export const Route = createFileRoute("/wallet")({
   validateSearch: (search) =>
     z
-      .object({ mode: z.enum(["seed", "ledger"]).optional() })
+      .object({ mode: z.enum(["seed", "ledger", "private-key"]).optional() })
       .parse(search),
   head: () => ({
     meta: [
@@ -43,7 +45,9 @@ export const Route = createFileRoute("/wallet")({
           "Connect a Ledger with the Dogecoin app open. Derive receive addresses across accounts and see live DOGE balances.",
       },
       { property: "og:title", content: "Wallet — DOGE Ledger Reader" },
-      { property: "og:description", content: "Read Dogecoin balances from a Ledger device." },
+      { property: "og:description", content: "Manage Dogecoin with Ledger, HME Vault, a recovery phrase, or a private key." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: WalletPage,
@@ -54,9 +58,12 @@ type Row = DogeAddress & { stats?: AddrStats; loading?: boolean; error?: string 
 function WalletPage() {
   const { mode } = Route.useSearch();
   const seedRef = useRef<HTMLDivElement | null>(null);
+  const privateKeyRef = useRef<HTMLDivElement | null>(null);
   const ledgerRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (mode === "seed" && seedRef.current) {
+    if (mode === "private-key" && privateKeyRef.current) {
+      privateKeyRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else if (mode === "seed" && seedRef.current) {
       seedRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
     } else if (mode === "ledger" && ledgerRef.current) {
       ledgerRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -70,6 +77,7 @@ function WalletPage() {
   const [verifying, setVerifying] = useState<string | null>(null);
   const [deepScanning, setDeepScanning] = useState(false);
   const [deepProgress, setDeepProgress] = useState<string>("");
+  const [privateKey, setPrivateKey] = useState<ImportedPrivateKey | null>(null);
   const [seedRoot, setSeedRoot] = useState<HDKey | null>(null);
   const [wifs, setWifs] = useState<Record<string, string>>({});
   const [price, setPrice] = useState<number | null>(null);
@@ -115,6 +123,8 @@ function WalletPage() {
     setConnecting(true);
     setRows([]);
     setSeedRoot(null);
+    setPrivateKey(null);
+    setWifs({});
     setVaultActive(false);
     try {
       toast.info("Requesting Ledger — open the Dogecoin app on your device");
@@ -158,6 +168,8 @@ function WalletPage() {
     setDeepScanning(true);
     setRows([]);
     setSeedRoot(null);
+    setPrivateKey(null);
+    setWifs({});
     setVaultActive(false);
     setDeepProgress("Opening Ledger…");
     const GAP_LIMIT = 20;
@@ -341,7 +353,7 @@ function WalletPage() {
 
         <div ref={seedRef} className="mt-6">
           <SeedPanel
-            onReset={() => { setRows([]); setWifs({}); setVaultActive(false); }}
+            onReset={() => { setRows([]); setWifs({}); setPrivateKey(null); setVaultActive(false); }}
             onRoot={(r) => setSeedRoot(r)}
             onFound={(addr, stats) =>
               setRows((prev) => {
@@ -358,7 +370,7 @@ function WalletPage() {
           <VaultPanel
             pairing={vault}
             onChange={(p) => { setVault(p); if (!p) setVaultActive(false); }}
-            onReset={() => { setRows([]); setWifs({}); setSeedRoot(null); setVaultActive(true); }}
+            onReset={() => { setRows([]); setWifs({}); setSeedRoot(null); setPrivateKey(null); setVaultActive(true); }}
             onFound={(addr, stats) =>
               setRows((prev) => {
                 if (prev.some((p) => p.path === addr.path)) return prev;
@@ -367,6 +379,19 @@ function WalletPage() {
                 return next;
               })
             }
+          />
+        </div>
+
+        <div ref={privateKeyRef} className="mt-6">
+          <PrivateKeyPanel
+            activeKey={privateKey}
+            onImport={(key) => {
+              setPrivateKey(key); setSeedRoot(null); setVaultActive(false); setWifs({});
+              setRows([{ path: "Imported private key", address: key.address, publicKey: Array.from(key.publicKey, (b) => b.toString(16).padStart(2, "0")).join(""), loading: true }]);
+            }}
+            onStats={(address, stats) => setRows((prev) => prev.map((row) => row.path === "Imported private key" && row.address === address ? { ...row, stats, loading: false } : row))}
+            onError={(address) => setRows((prev) => prev.map((row) => row.path === "Imported private key" && row.address === address ? { ...row, loading: false, error: "Balance lookup failed" } : row))}
+            onClear={() => { if (privateKey) { setPrivateKey(null); setRows([]); } }}
           />
         </div>
 
@@ -382,7 +407,7 @@ function WalletPage() {
             {rows.length === 0 ? (
               <Card className="p-4 sm:p-6">
                 <p className="text-sm text-muted-foreground">
-                  No addresses loaded yet. Connect a Ledger or import a seed phrase above.
+                  No addresses loaded yet. Connect a Ledger, load HME Vault, or import a recovery phrase or private key above.
                 </p>
               </Card>
             ) : (
@@ -455,7 +480,7 @@ function WalletPage() {
                     >
                       Copy
                     </Button>
-                    <Button
+                    {!seedRoot && !vaultActive && !privateKey && <Button
                       size="sm"
                       variant="outline"
                       onClick={() => verify(r, i)}
@@ -471,7 +496,7 @@ function WalletPage() {
                           <ShieldCheck className="mr-1 h-3 w-3" /> Verify on device
                         </>
                       )}
-                    </Button>
+                    </Button>}
                     {seedRoot && (
                       <Button
                         size="sm"
@@ -531,6 +556,8 @@ function WalletPage() {
 
           <TabsContent value="send" className="mt-4">
             <SendPanel
+              key={privateKey ? `send-private:${privateKey.address}` : vaultActive ? "send-vault" : seedRoot ? "send-seed" : "send-ledger"}
+              privateKey={privateKey}
               seedRoot={vaultActive ? null : seedRoot}
               vault={vaultActive ? vault : null}
               sources={rows
@@ -550,6 +577,8 @@ function WalletPage() {
               </Card>
             ) : (
             <ConsolidatePanel
+              key={privateKey ? `consolidate-private:${privateKey.address}` : seedRoot ? "consolidate-seed" : "consolidate-ledger"}
+              privateKey={privateKey}
               seedRoot={seedRoot}
               sources={rows
                 .filter((r) => (r.stats?.confirmed ?? 0) > 0)
