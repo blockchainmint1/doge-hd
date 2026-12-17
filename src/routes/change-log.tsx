@@ -10,6 +10,13 @@ type ChangelogEntry = {
 
 const ENTRIES: ChangelogEntry[] = [
   {
+    version: "v3.9.2",
+    date: "2026-12-17",
+    changes: [
+      "Private-key import: Show / Hide lets you check a scanned or pasted key before importing; every new scan starts hidden",
+    ],
+  },
+  {
     version: "v3.9.1",
     date: "2026-12-17",
     changes: [

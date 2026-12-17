@@ -16,6 +16,7 @@ export function PrivateKeyPanel({ activeKey, onImport, onStats, onError, onClear
   onClear: () => void;
 }) {
   const [value, setValue] = useState("");
+  const [showKey, setShowKey] = useState(false);
   const [compressed, setCompressed] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -31,6 +32,7 @@ export function PrivateKeyPanel({ activeKey, onImport, onStats, onError, onClear
     const request = ++generation.current;
     onImport(key);
     setValue("");
+    setShowKey(false);
     setBusy(true);
     try {
       const stats = await getAddressStats(key.address);
@@ -47,7 +49,10 @@ export function PrivateKeyPanel({ activeKey, onImport, onStats, onError, onClear
       <div className="mt-4 space-y-4">
         <div>
           <Label htmlFor="private-key">Dogecoin private key (WIF or hex)</Label>
-          <Input id="private-key" type="password" autoComplete="off" spellCheck={false} value={value} onChange={(e) => setValue(e.target.value)} className="mt-2 font-mono" />
+          <div className="mt-2 flex items-center gap-2">
+            <Input id="private-key" type={showKey ? "text" : "password"} autoComplete="off" spellCheck={false} value={value} onChange={(e) => setValue(e.target.value)} className="min-w-0 font-mono" />
+            <Button type="button" variant="outline" className="shrink-0" aria-controls="private-key" aria-pressed={showKey} disabled={!value} onClick={() => setShowKey((shown) => !shown)}>{showKey ? "Hide private key" : "Show private key"}</Button>
+          </div>
         </div>
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
           <input type="checkbox" checked={compressed} onChange={(e) => setCompressed(e.target.checked)} />
@@ -56,7 +61,7 @@ export function PrivateKeyPanel({ activeKey, onImport, onStats, onError, onClear
         <div className="flex flex-wrap gap-3">
           <Button onClick={load} disabled={busy || !value.trim()} className="font-mono">{busy ? "Loading private-key balance…" : "Import private key"}</Button>
           <Button variant="outline" disabled={busy} onClick={() => { setScanStatus(""); setScanning(true); }} className="font-mono"><Camera className="mr-2 h-4 w-4" aria-hidden="true" />Scan private-key QR</Button>
-          <Button variant="ghost" onClick={() => { generation.current++; setValue(""); setError(""); setBusy(false); onClear(); }}>Clear private key</Button>
+          <Button variant="ghost" onClick={() => { generation.current++; setValue(""); setShowKey(false); setError(""); setBusy(false); onClear(); }}>Clear private key</Button>
         </div>
         <p className="text-xs text-muted-foreground">Scan a QR containing a Dogecoin WIF or hex private key, then click Import private key. Camera scanning happens on this device only.</p>
         {activeKey && <p className="break-all font-mono text-sm">Imported address: {activeKey.address}</p>}
@@ -72,6 +77,7 @@ export function PrivateKeyPanel({ activeKey, onImport, onStats, onError, onClear
           try { importPrivateKey(keyText, compressed); }
           catch { setScanStatus("This QR is not a valid Dogecoin private key. Scan a WIF or hex key, not an address or recovery phrase."); return; }
           setValue(keyText);
+          setShowKey(false);
           setError("");
           setScanning(false);
           setScanStatus("");
