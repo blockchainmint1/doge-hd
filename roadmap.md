@@ -14,4 +14,5 @@
 - [x] Audit follow-ups: coin values proven against parent transactions, failed lookups stop scans, Vault spent-coin check, framing protection, dependency updates, git-history scan (nothing found) — v3.8.0
 - [x] MIT licence added; basic per-visitor request limit on the relay (v3.9.0)
 - [ ] Waiting on Bobby: read the privacy page; confirm the copyright name in the licence
-- [ ] Remaining advisories sit inside the build tooling (Cloudflare plugin: sharp, undici, ws) and Ledger packages (semver) — clear when those packages release updates
+- [x] Safe package updates after the auditor's follow-up: 79 advisories down to 40, no criticals left (v3.9.1)
+- [ ] 40 advisories remain (15 high, 18 moderate, 7 low) in build tooling and Ledger packages — need new releases or a major-version jump

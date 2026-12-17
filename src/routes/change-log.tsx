@@ -10,6 +10,13 @@ type ChangelogEntry = {
 
 const ENTRIES: ChangelogEntry[] = [
   {
+    version: "v3.9.1",
+    date: "2026-12-17",
+    changes: [
+      "Updated build and support packages within their current versions, clearing 39 of 79 security advisories including all 3 rated critical",
+    ],
+  },
+  {
     version: "v3.9.0",
     date: "2026-12-17",
     changes: [
