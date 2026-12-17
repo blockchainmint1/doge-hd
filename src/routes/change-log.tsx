@@ -10,6 +10,11 @@ type ChangelogEntry = {
 
 const ENTRIES: ChangelogEntry[] = [
   {
+    version: "v3.6.2",
+    date: "2026-12-17",
+    changes: ["Refreshed the repository README with a wallet overview, connection-mode comparison, safety notes, Vault workflow, and developer setup instructions"],
+  },
+  {
     version: "v3.6.1",
     date: "2026-12-17",
     changes: ["Scan a Dogecoin private-key QR with your camera to fill the masked import field; invalid QRs are rejected and scanning stays on your device"],
